@@ -28,7 +28,7 @@ def run_linear(
     Returns:
         Float[Tensor, "... d_out"]: The transformed output of your linear module.
     """
-    from cs336_basics.nn.linear import Linear
+    from cs336_basics.nn.basic_blocks import Linear
     linear = Linear(in_features=d_in, out_features=d_out)
     linear.load_state_dict({'w': weights})
     return linear(in_features)
@@ -51,10 +51,50 @@ def run_embedding(
     Returns:
         Float[Tensor, "... d_model"]: Batch of embeddings returned by your Embedding layer.
     """
-    from cs336_basics.nn.embedding import Embedding
+    from cs336_basics.nn.basic_blocks import Embedding
     embedding = Embedding(num_embeddings=vocab_size, embedding_dim=d_model)
     embedding.load_state_dict({'w': weights})
     return embedding(token_ids)
+
+def run_rmsnorm(
+    d_model: int,
+    eps: float,
+    weights: Float[Tensor, " d_model"],
+    in_features: Float[Tensor, " ... d_model"],
+) -> Float[Tensor, " ... d_model"]:
+    """Given the weights of a RMSNorm affine transform,
+    return the output of running RMSNorm on the input features.
+
+    Args:
+        d_model (int): The dimensionality of the RMSNorm input.
+        eps: (float): A value added to the denominator for numerical stability.
+        weights (Float[Tensor, "d_model"]): RMSNorm weights.
+        in_features (Float[Tensor, "... d_model"]): Input features to run RMSNorm on. Can have arbitrary leading
+            dimensions.
+
+    Returns:
+        Float[Tensor,"... d_model"]: Tensor of with the same shape as `in_features` with the output of running
+        RMSNorm of the `in_features`.
+    """
+    from cs336_basics.nn.transformer import RMSNorm
+    norm = RMSNorm(d_model=d_model, eps=eps)
+    norm.load_state_dict({'g': weights})
+    return norm(in_features)
+
+def run_silu(in_features: Float[Tensor, " ..."]) -> Float[Tensor, " ..."]:
+    """Given a tensor of inputs, return the output of applying SiLU
+    to each element.
+
+    Args:
+        in_features(Float[Tensor, "..."]): Input features to run SiLU on. Shape is arbitrary.
+
+    Returns:
+        Float[Tensor,"..."]: of with the same shape as `in_features` with the output of applying
+        SiLU to each element.
+    """
+    from cs336_basics.nn.transformer import SiLU
+    silu = SiLU()
+    return silu(in_features)
 
 
 def run_swiglu(
@@ -86,11 +126,33 @@ def run_swiglu(
     # swiglu.w1.weight.data = w1_weight
     # swiglu.w2.weight.data = w2_weight
     # swiglu.w3.weight.data = w3_weight
-    from cs336_basics.nn.activation import SwiGLU
-    swiglu = SwiGLU(in_features=d_model, hidden_features=d_ff)
-    swiglu.load_state_dict({'linear1.w': w1_weight, 'linear2.w': w2_weight, 'linear3.w': w3_weight})
+    from cs336_basics.nn.transformer import SwiGLU
+    swiglu = SwiGLU(d_model=d_model, d_ff=d_ff)
+    swiglu.load_state_dict({'w1.w': w1_weight, 'w2.w': w2_weight, 'w3.w': w3_weight})
     return swiglu(in_features)
 
+def run_rope(
+    d_k: int,
+    theta: float,
+    max_seq_len: int,
+    in_query_or_key: Float[Tensor, " ... sequence_length d_k"],
+    token_positions: Int[Tensor, " ... sequence_length"],
+) -> Float[Tensor, " ... sequence_length d_k"]:
+    """
+    Run RoPE for a given input tensor.
+
+    Args:
+        d_k (int): Embedding dimension size for the query or key tensor.
+        theta (float): RoPE parameter.
+        max_seq_len (int): Maximum sequence length to pre-cache if your implementation does that.
+        in_query_or_key (Float[Tensor, "... sequence_length d_k"]): Input tensor to run RoPE on.
+        token_positions (Int[Tensor, "... sequence_length"]): Tensor of shape (batch_size, sequence_length) with the token positions
+    Returns:
+        Float[Tensor, " ... sequence_length d_k"]: Tensor with RoPEd input.
+    """
+    from cs336_basics.nn.transformer import ROPE
+    rope = ROPE(Theta=theta, d_k=d_k, max_seq_len=max_seq_len)
+    return rope(in_query_or_key, token_positions)
 
 def run_scaled_dot_product_attention(
     Q: Float[Tensor, " ... queries d_k"],
@@ -110,7 +172,7 @@ def run_scaled_dot_product_attention(
     Returns:
         Float[Tensor, " ... queries d_v"]: Output of SDPA
     """
-    from cs336_basics.nn.functional import scaled_dot_product_attention
+    from cs336_basics.nn.transformer import scaled_dot_product_attention
     return scaled_dot_product_attention(Q, K, V, mask)
 
 
@@ -145,7 +207,7 @@ def run_multihead_self_attention(
         Float[Tensor, " ... sequence_length d_model"]: Tensor with the output of running your optimized, batched multi-headed attention
         implementation with the given QKV projection weights and input features.
     """
-    from cs336_basics.nn.attention import MultiheadSelfAttention
+    from cs336_basics.nn.transformer import MultiheadSelfAttention
     mha = MultiheadSelfAttention(d_model=d_model, num_heads=num_heads)
     mha.load_state_dict({'qkv_proj.w': torch.cat([q_proj_weight, k_proj_weight, v_proj_weight], dim=0),
                                   'out_proj.w': o_proj_weight})
@@ -189,35 +251,11 @@ def run_multihead_self_attention_with_rope(
         Float[Tensor, " ... sequence_length d_model"]: Tensor with the output of running your optimized, batched multi-headed attention
         implementation with the given QKV projection weights and input features.
     """
-    from cs336_basics.nn.attention import MultiheadSelfAttention
+    from cs336_basics.nn.transformer import MultiheadSelfAttention
     mha = MultiheadSelfAttention(d_model=d_model, num_heads=num_heads, theta=theta, max_seq_len=max_seq_len)
     mha.load_state_dict({'qkv_proj.w': torch.cat([q_proj_weight, k_proj_weight, v_proj_weight], dim=0),
                                   'out_proj.w': o_proj_weight})
     return mha(in_features, token_positions)
-
-
-def run_rope(
-    d_k: int,
-    theta: float,
-    max_seq_len: int,
-    in_query_or_key: Float[Tensor, " ... sequence_length d_k"],
-    token_positions: Int[Tensor, " ... sequence_length"],
-) -> Float[Tensor, " ... sequence_length d_k"]:
-    """
-    Run RoPE for a given input tensor.
-
-    Args:
-        d_k (int): Embedding dimension size for the query or key tensor.
-        theta (float): RoPE parameter.
-        max_seq_len (int): Maximum sequence length to pre-cache if your implementation does that.
-        in_query_or_key (Float[Tensor, "... sequence_length d_k"]): Input tensor to run RoPE on.
-        token_positions (Int[Tensor, "... sequence_length"]): Tensor of shape (batch_size, sequence_length) with the token positions
-    Returns:
-        Float[Tensor, " ... sequence_length d_k"]: Tensor with RoPEd input.
-    """
-    from cs336_basics.nn.embedding import RotaryPositionalEmbedding
-    rope = RotaryPositionalEmbedding(base=theta, dim=d_k, max_seq_len=max_seq_len)
-    return rope(in_query_or_key, token_positions)
 
 
 def run_transformer_block(
@@ -290,14 +328,14 @@ def run_transformer_block(
         Float[Tensor, "batch sequence_length d_model"] Tensor with the output of
         running the Transformer block on the input features while using RoPE.
     """
-    from cs336_basics.nn.attention import TransformerBlock
+    from cs336_basics.nn.transformer import TransformerBlock
     transformer_block = TransformerBlock(d_model=d_model, num_heads=num_heads, d_ff=d_ff, theta=theta, max_seq_len=max_seq_len)
     
     my_weights = {'attn.qkv_proj.w': torch.cat([weights['attn.q_proj.weight'], weights['attn.k_proj.weight'], weights['attn.v_proj.weight']], dim=0),
                   'attn.out_proj.w': weights['attn.output_proj.weight'],
-                  'ffn.linear1.w': weights['ffn.w1.weight'],
-                  'ffn.linear2.w': weights['ffn.w2.weight'],
-                  'ffn.linear3.w': weights['ffn.w3.weight'],
+                  'ffn.w1.w': weights['ffn.w1.weight'],
+                  'ffn.w2.w': weights['ffn.w2.weight'],
+                  'ffn.w3.w': weights['ffn.w3.weight'],
                   'ln1.g': weights['ln1.weight'],
                   'ln2.g': weights['ln2.weight']
                 }
@@ -384,7 +422,7 @@ def run_transformer_lm(
         Float[Tensor, "batch_size sequence_length vocab_size"]: Tensor with the predicted unnormalized
         next-word distribution for each token.
     """
-    from cs336_basics.nn.attention import TransformerLM
+    from cs336_basics.nn.transformer import TransformerLM
     transformer_lm = TransformerLM(vocab_size=vocab_size, context_len=context_length, d_model=d_model, num_layers=num_layers, num_heads=num_heads, d_ff=d_ff, rope_theta=rope_theta)
     my_weights = {'embedding.w': weights['token_embeddings.weight'],
                   'final_norm.g': weights['ln_final.weight'],
@@ -393,55 +431,14 @@ def run_transformer_lm(
     for idx in range(num_layers):
         my_weights[f'layers.{idx}.attn.qkv_proj.w'] = torch.cat([weights[f'layers.{idx}.attn.q_proj.weight'], weights[f'layers.{idx}.attn.k_proj.weight'], weights[f'layers.{idx}.attn.v_proj.weight']], dim=0)
         my_weights[f'layers.{idx}.attn.out_proj.w'] = weights[f'layers.{idx}.attn.output_proj.weight']
-        my_weights[f'layers.{idx}.ffn.linear1.w'] = weights[f'layers.{idx}.ffn.w1.weight']
-        my_weights[f'layers.{idx}.ffn.linear2.w'] = weights[f'layers.{idx}.ffn.w2.weight']
-        my_weights[f'layers.{idx}.ffn.linear3.w'] = weights[f'layers.{idx}.ffn.w3.weight']
+        my_weights[f'layers.{idx}.ffn.w1.w'] = weights[f'layers.{idx}.ffn.w1.weight']
+        my_weights[f'layers.{idx}.ffn.w2.w'] = weights[f'layers.{idx}.ffn.w2.weight']
+        my_weights[f'layers.{idx}.ffn.w3.w'] = weights[f'layers.{idx}.ffn.w3.weight']
         my_weights[f'layers.{idx}.ln1.g'] = weights[f'layers.{idx}.ln1.weight']
         my_weights[f'layers.{idx}.ln2.g'] = weights[f'layers.{idx}.ln2.weight']
     transformer_lm.load_state_dict(my_weights)
     return transformer_lm(in_indices)
 
-
-def run_rmsnorm(
-    d_model: int,
-    eps: float,
-    weights: Float[Tensor, " d_model"],
-    in_features: Float[Tensor, " ... d_model"],
-) -> Float[Tensor, " ... d_model"]:
-    """Given the weights of a RMSNorm affine transform,
-    return the output of running RMSNorm on the input features.
-
-    Args:
-        d_model (int): The dimensionality of the RMSNorm input.
-        eps: (float): A value added to the denominator for numerical stability.
-        weights (Float[Tensor, "d_model"]): RMSNorm weights.
-        in_features (Float[Tensor, "... d_model"]): Input features to run RMSNorm on. Can have arbitrary leading
-            dimensions.
-
-    Returns:
-        Float[Tensor,"... d_model"]: Tensor of with the same shape as `in_features` with the output of running
-        RMSNorm of the `in_features`.
-    """
-    from cs336_basics.nn.normalization import RMSNorm
-    norm = RMSNorm(d_model=d_model, eps=eps)
-    norm.load_state_dict({'g': weights})
-    return norm(in_features)
-
-
-def run_silu(in_features: Float[Tensor, " ..."]) -> Float[Tensor, " ..."]:
-    """Given a tensor of inputs, return the output of applying SiLU
-    to each element.
-
-    Args:
-        in_features(Float[Tensor, "..."]): Input features to run SiLU on. Shape is arbitrary.
-
-    Returns:
-        Float[Tensor,"..."]: of with the same shape as `in_features` with the output of applying
-        SiLU to each element.
-    """
-    from cs336_basics.nn.activation import SiLU
-    silu = SiLU()
-    return silu(in_features)
 
 
 def run_get_batch(
