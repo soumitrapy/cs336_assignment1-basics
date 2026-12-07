@@ -96,7 +96,6 @@ def run_silu(in_features: Float[Tensor, " ..."]) -> Float[Tensor, " ..."]:
     silu = SiLU()
     return silu(in_features)
 
-
 def run_swiglu(
     d_model: int,
     d_ff: int,
@@ -154,6 +153,22 @@ def run_rope(
     rope = ROPE(Theta=theta, d_k=d_k, max_seq_len=max_seq_len)
     return rope(in_query_or_key, token_positions)
 
+def run_softmax(in_features: Float[Tensor, " ..."], dim: int) -> Float[Tensor, " ..."]:
+    """
+    Given a tensor of inputs, return the output of softmaxing the given `dim`
+    of the input.
+
+    Args:
+        in_features (Float[Tensor, "..."]): Input features to softmax. Shape is arbitrary.
+        dim (int): Dimension of the `in_features` to apply softmax to.
+
+    Returns:
+        Float[Tensor, "..."]: Tensor of with the same shape as `in_features` with the output of
+        softmax normalizing the specified `dim`.
+    """
+    from cs336_basics.nn.transformer import softmax
+    return softmax(in_features, dim=dim)
+
 def run_scaled_dot_product_attention(
     Q: Float[Tensor, " ... queries d_k"],
     K: Float[Tensor, " ... keys d_k"],
@@ -174,7 +189,6 @@ def run_scaled_dot_product_attention(
     """
     from cs336_basics.nn.transformer import scaled_dot_product_attention
     return scaled_dot_product_attention(Q, K, V, mask)
-
 
 def run_multihead_self_attention(
     d_model: int,
@@ -212,7 +226,6 @@ def run_multihead_self_attention(
     mha.load_state_dict({'qkv_proj.w': torch.cat([q_proj_weight, k_proj_weight, v_proj_weight], dim=0),
                                   'out_proj.w': o_proj_weight})
     return mha(in_features)
-
 
 def run_multihead_self_attention_with_rope(
     d_model: int,
@@ -256,7 +269,6 @@ def run_multihead_self_attention_with_rope(
     mha.load_state_dict({'qkv_proj.w': torch.cat([q_proj_weight, k_proj_weight, v_proj_weight], dim=0),
                                   'out_proj.w': o_proj_weight})
     return mha(in_features, token_positions)
-
 
 def run_transformer_block(
     d_model: int,
@@ -341,7 +353,6 @@ def run_transformer_block(
                 }
     transformer_block.load_state_dict(my_weights)
     return transformer_block(in_features)
-
 
 def run_transformer_lm(
     vocab_size: int,
@@ -439,50 +450,6 @@ def run_transformer_lm(
     transformer_lm.load_state_dict(my_weights)
     return transformer_lm(in_indices)
 
-
-
-def run_get_batch(
-    dataset: npt.NDArray, batch_size: int, context_length: int, device: str
-) -> tuple[torch.Tensor, torch.Tensor]:
-    """
-    Given a dataset (a 1D numpy array of integers) and a desired batch size and
-    context length, sample language modeling input sequences and their corresponding
-    labels from the dataset.
-
-    Args:
-        dataset (np.array): 1D numpy array of integer token IDs in the dataset.
-        batch_size (int): Desired batch size to sample.
-        context_length (int): Desired context length of each sampled example.
-        device (str): PyTorch device string (e.g., 'cpu' or 'cuda:0') indicating the device
-            to place the sampled input sequences and labels on.
-
-    Returns:
-        Tuple of torch.LongTensors of shape (batch_size, context_length). The first tuple item
-        is the sampled input sequences, and the second tuple item is the corresponding
-        language modeling labels.
-    """
-    from cs336_basics.utils.data import get_batch
-    return get_batch(dataset, batch_size, context_length, device=device)
-
-
-
-def run_softmax(in_features: Float[Tensor, " ..."], dim: int) -> Float[Tensor, " ..."]:
-    """
-    Given a tensor of inputs, return the output of softmaxing the given `dim`
-    of the input.
-
-    Args:
-        in_features (Float[Tensor, "..."]): Input features to softmax. Shape is arbitrary.
-        dim (int): Dimension of the `in_features` to apply softmax to.
-
-    Returns:
-        Float[Tensor, "..."]: Tensor of with the same shape as `in_features` with the output of
-        softmax normalizing the specified `dim`.
-    """
-    from cs336_basics.nn.functional import softmax
-    return softmax(in_features, dim=dim)
-
-
 def run_cross_entropy(
     inputs: Float[Tensor, " batch_size vocab_size"], targets: Int[Tensor, " batch_size"]
 ) -> Float[Tensor, ""]:
@@ -498,30 +465,15 @@ def run_cross_entropy(
     Returns:
         Float[Tensor, ""]: The average cross-entropy loss across examples.
     """
-    from cs336_basics.nn.functional import cross_entropy_loss
+    from cs336_basics.train.utils import cross_entropy_loss
     return cross_entropy_loss(inputs, targets, reduction='mean')
-
-
-def run_gradient_clipping(parameters: Iterable[torch.nn.Parameter], max_l2_norm: float) -> None:
-    """Given a set of parameters, clip their combined gradients to have l2 norm at most max_l2_norm.
-
-    Args:
-        parameters (Iterable[torch.nn.Parameter]): collection of trainable parameters.
-        max_l2_norm (float): a positive value containing the maximum l2-norm.
-
-    The gradients of the parameters (parameter.grad) should be modified in-place.
-    """
-    from cs336_basics.nn.utils.clip_grad import gradient_clipping
-    gradient_clipping(parameters, max_l2_norm)
-
 
 def get_adamw_cls() -> Any:
     """
     Returns a torch.optim.Optimizer that implements AdamW.
     """
-    from cs336_basics.optim.optimizers import AdamW
+    from cs336_basics.train.utils import AdamW
     return AdamW
-
 
 def run_get_lr_cosine_schedule(
     it: int,
@@ -548,9 +500,43 @@ def run_get_lr_cosine_schedule(
     Returns:
         Learning rate at the given iteration under the specified schedule.
     """
-    from cs336_basics.optim.lr_scheduler import cosine_annealing_schedule
+    from cs336_basics.train.utils import cosine_annealing_schedule
     return cosine_annealing_schedule(it, max_learning_rate, min_learning_rate, warmup_iters, cosine_cycle_iters)
 
+def run_gradient_clipping(parameters: Iterable[torch.nn.Parameter], max_l2_norm: float) -> None:
+    """Given a set of parameters, clip their combined gradients to have l2 norm at most max_l2_norm.
+
+    Args:
+        parameters (Iterable[torch.nn.Parameter]): collection of trainable parameters.
+        max_l2_norm (float): a positive value containing the maximum l2-norm.
+
+    The gradients of the parameters (parameter.grad) should be modified in-place.
+    """
+    from cs336_basics.train.utils import gradient_clipping
+    gradient_clipping(parameters, max_l2_norm)
+
+def run_get_batch(
+    dataset: npt.NDArray, batch_size: int, context_length: int, device: str
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """
+    Given a dataset (a 1D numpy array of integers) and a desired batch size and
+    context length, sample language modeling input sequences and their corresponding
+    labels from the dataset.
+
+    Args:
+        dataset (np.array): 1D numpy array of integer token IDs in the dataset.
+        batch_size (int): Desired batch size to sample.
+        context_length (int): Desired context length of each sampled example.
+        device (str): PyTorch device string (e.g., 'cpu' or 'cuda:0') indicating the device
+            to place the sampled input sequences and labels on.
+
+    Returns:
+        Tuple of torch.LongTensors of shape (batch_size, context_length). The first tuple item
+        is the sampled input sequences, and the second tuple item is the corresponding
+        language modeling labels.
+    """
+    from cs336_basics.train.training import get_batch
+    return get_batch(dataset, batch_size, context_length, device=device)
 
 def run_save_checkpoint(
     model: torch.nn.Module,
@@ -568,9 +554,8 @@ def run_save_checkpoint(
             we've completed.
         out (str | os.PathLike | BinaryIO | IO[bytes]): Path or file-like object to serialize the model, optimizer, and iteration to.
     """
-    from cs336_basics.utils.checkpointing import save_checkpoint
+    from cs336_basics.train.training import save_checkpoint
     save_checkpoint(model = model, optimizer = optimizer, iteration = iteration, out = out)
-
 
 def run_load_checkpoint(
     src: str | os.PathLike | BinaryIO | IO[bytes],
@@ -590,9 +575,8 @@ def run_load_checkpoint(
     Returns:
         int: the previously-serialized number of iterations.
     """
-    from cs336_basics.utils.checkpointing import load_checkpoint
+    from cs336_basics.train.training import load_checkpoint
     return load_checkpoint(src = src, model = model, optimizer = optimizer)
-
 
 def get_tokenizer(
     vocab: dict[int, bytes],
