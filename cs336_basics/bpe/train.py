@@ -317,11 +317,11 @@ if __name__ == "__main__":
 
     #tracemalloc.start()
     start_time = time.time()
-    profiler = cProfile.Profile()
-    profiler.enable()
+    #profiler = cProfile.Profile()
+    #profiler.enable()
     fire.Fire(main)
-    profiler.disable()
-    stats = pstats.Stats(profiler).sort_stats('cumtime')
+    #profiler.disable()
+    #stats = pstats.Stats(profiler).sort_stats('cumtime')
     #stats.print_stats(30)  # Print the top 10 functions by cumulative time
     end_time = time.time()
     #current, peak = tracemalloc.get_traced_memory()
