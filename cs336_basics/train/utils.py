@@ -1,13 +1,24 @@
 import math
+import logging
+import numpy as np
 from typing import Optional, Callable
-from jaxtyping import Float, Bool, Int
+from jaxtyping import Float, Int
 from collections.abc import Iterable
 
 import torch
 from torch import Tensor
 from torch.optim import Optimizer
-from torch.optim.lr_scheduler import LRScheduler
-from torch.nn import Parameter
+from torch.nn import Parameter, Module
+
+from cs336_basics.utils.logging_utils import get_logger
+from cs336_basics.config import TrainingConfig
+from cs336_basics.models.transformer import TransformerLM
+from cs336_basics.config import TrainingConfig, LoggingConfig, DatasetConfig, ModelConfig, OptimizerConfig, LRSchedulerConfig, CheckpointConfig
+
+import wandb
+from numpy.typing import NDArray
+import typing
+import os
 
 def log_softmax(x: Float[Tensor, "..."],
                 dim: int = -1) -> Float[Tensor, "..."]:
@@ -94,18 +105,49 @@ class AdamW(Optimizer):
                 state['step'] = t + 1
         return loss
 
-def cosine_annealing_schedule(step: int,
-                              max_lr: float,
-                              min_lr: float,
-                              warmup_step: int,
-                              final_step: int,
-                              ):
-    if step < warmup_step:
-        return max_lr * step / warmup_step
-    elif step > final_step:
-        return min_lr
+def cosine_annealing_schedule(t: int,
+                              alpha_max: float,
+                              alpha_min: float,
+                              T_w: int,
+                              T_c: int,
+                              ) -> float:
+    if t < T_w:
+        return alpha_max * t / T_w
+    elif t > T_c:
+        return alpha_min
     else:
-        return min_lr + 0.5 * (max_lr - min_lr) * (1 + math.cos(math.pi * (step - warmup_step) / (final_step - warmup_step)))
+        return alpha_min + 0.5 * (alpha_max - alpha_min) * (1 + math.cos(math.pi * (t - T_w) / (T_c-T_w)))
+
+class CosineAnnealingScheduler:
+    def __init__(self, 
+                 optimizer: Optimizer, 
+                 alpha_max: float, 
+                 alpha_min: float, 
+                 T_w: int, 
+                 T_c: int):
+        self.optimizer = optimizer
+        self.alpha_max = alpha_max
+        self.alpha_min = alpha_min
+        self.Tw = T_w
+        self.Tc = T_c
+        self.t = 0
+
+    def step(self):
+        lr = cosine_annealing_schedule(
+            self.t+1,
+            self.alpha_max,
+            self.alpha_min,
+            self.T_w,
+            self.T_c
+        )
+
+        for param_group in self.optimizer.param_groups:
+            param_group["lr"] = lr
+
+        self.t += 1
+
+    def get_last_lr(self):
+        return [pg["lr"] for pg in self.optimizer.param_groups]
 
 def gradient_clipping(parameters: Iterable[Parameter],
                       max_norm: float,
@@ -122,3 +164,96 @@ def gradient_clipping(parameters: Iterable[Parameter],
                     p.grad.data.mul_(clip_coef)
     
     return total_norm
+
+def get_batch(x: NDArray,
+              batch_size: int,
+              seq_len: int,
+              device: str = "cpu") -> tuple[Tensor, Tensor]:
+    indices = np.random.randint(0, len(x) - seq_len, size=batch_size)
+    x_batch = np.stack([x[i:i+seq_len] for i in indices])
+    y_batch = np.stack([x[i+1:i+1+seq_len] for i in indices])
+    return torch.tensor(x_batch, dtype=torch.long, device=device), torch.tensor(y_batch, dtype=torch.long, device=device)
+
+def save_checkpoint(model: Module,
+                    optimizer: Optimizer,
+                    iteration: int,
+                    out: str | os.PathLike | typing.BinaryIO | typing.IO[bytes],
+                    ) -> None:
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    torch.save({
+        "model": model.state_dict(),
+        "optimizer": optimizer.state_dict(),
+        "iteration": iteration
+    }, out)
+
+def load_checkpoint(src: str | os.PathLike | typing.BinaryIO | typing.IO[bytes],
+                    model: Module,
+                    optimizer: Optimizer,
+                    ) -> int:
+    checkpoint = torch.load(src)
+    model.load_state_dict(checkpoint["model"])
+    optimizer.load_state_dict(checkpoint["optimizer"])
+    return checkpoint["iteration"]
+
+def setup_seed(seed: int = 42) -> None:
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+
+# def setup_wandb(config: TrainingConfig) -> wandb.Run:
+#     run = wandb.init(project=config.project,
+#                      entity=config.entity,
+#                      name=config.run_name,
+#                      config=config.model_dump(),
+#     )
+#     run.define_metric("train/step")
+#     run.define_metric("train/loss", step_metric="train/step")
+#     run.define_metric("train/perplexity", step_metric="train/step")
+#     run.define_metric("train/grad_norm", step_metric="train/step")
+#     run.define_metric("train/learning_rate", step_metric="train/step")
+#     run.define_metric("val/loss", step_metric="train/step")
+#     run.define_metric("val/perplexity", step_metric="train/step")
+#     return run
+
+# def setup_training(config: TrainingConfig) -> tuple[logging.Logger, Optional[wandb.Run]]:
+#     setup_seed(config.seed)
+#     logger = get_logger(name = "training", 
+#                         log_path = config.log_path,
+#                         level = logging.DEBUG)
+#     run = None
+#     if config.use_wandb:
+#         run = setup_wandb(config)
+#     return logger, run
+
+def load_data(config: DatasetConfig) -> tuple[np.memmap, np.memmap]:
+    trainds = np.memmap(config.train_path, dtype=np.uint16, mode='r')
+    valds = np.memmap(config.valid_path, dtype=np.uint16, mode='r')
+    return trainds, valds
+
+def load_model_optimizer_scheduler(config: TrainingConfig) -> tuple[Module, Optimizer, CosineAnnealingScheduler, int]:
+    iteration = -1
+    model = TransformerLM(vocab_size=config.vocab_size,
+                          context_len=config.context_len,
+                          num_layers=config.num_layers,
+                          d_model=config.d_model,
+                          num_heads=config.num_heads,
+                          d_ff=config.d_ff,
+                          rope_theta=config.rope_theta,
+                          ).to(config.device)
+    
+    optimizer = AdamW(model.parameters(),
+                      lr = config.lr,
+                      betas = (config.beta1, config.beta2),
+                      eps = config.eps,
+                      weight_decay = config.weight_decay,
+                      )
+    scheduler = CosineAnnealingScheduler(optimizer,
+                                  alpha_max=config.lr,
+                                  alpha_min=config.min_lr,
+                                  T_w=config.warmup_step,
+                                  T_c=config.final_step,
+                                  )
+    if config.initial_checkpoint is not None:
+        iteration = load_checkpoint(config.initial_checkpoint, model, optimizer)
+    return model, optimizer, scheduler, iteration

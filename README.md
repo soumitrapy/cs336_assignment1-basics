@@ -48,3 +48,9 @@ gunzip owt_valid.txt.gz
 cd ..
 ```
 
+### BPE Training
+```sh
+uv run python -m cs336_basics.bpe.train --config_path=configs/bpe_training_config.yaml
+
+uv run python -m cs336_basics.bpe.train --input_path="data/TinyStoriesV2-GPT4-train.txt" --num_chunks=4 --vocab_size=10000 --checkpoint_dir="checkpoints/tinystories_tokenizer"
+```

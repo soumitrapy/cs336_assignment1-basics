@@ -7,7 +7,7 @@ import torch
 from torch import Tensor
 from torch.nn import Module, Parameter, ModuleList
 
-from cs336_basics.nn.basic_blocks import Linear, Embedding
+from cs336_basics.models.basic_blocks import Linear, Embedding
 
 
 class RMSNorm(Module):

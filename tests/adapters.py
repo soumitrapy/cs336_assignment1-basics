@@ -89,7 +89,7 @@ def run_linear(
     Returns:
         Float[Tensor, "... d_out"]: The transformed output of your linear module.
     """
-    from cs336_basics.nn.basic_blocks import Linear
+    from cs336_basics.models.basic_blocks import Linear
     linear = Linear(in_features=d_in, out_features=d_out)
     linear.load_state_dict({'w': weights})
     return linear(in_features)
@@ -112,7 +112,7 @@ def run_embedding(
     Returns:
         Float[Tensor, "... d_model"]: Batch of embeddings returned by your Embedding layer.
     """
-    from cs336_basics.nn.basic_blocks import Embedding
+    from cs336_basics.models.basic_blocks import Embedding
     embedding = Embedding(num_embeddings=vocab_size, embedding_dim=d_model)
     embedding.load_state_dict({'w': weights})
     return embedding(token_ids)
@@ -137,7 +137,7 @@ def run_rmsnorm(
         Float[Tensor,"... d_model"]: Tensor of with the same shape as `in_features` with the output of running
         RMSNorm of the `in_features`.
     """
-    from cs336_basics.nn.transformer import RMSNorm
+    from cs336_basics.models.transformer import RMSNorm
     norm = RMSNorm(d_model=d_model, eps=eps)
     norm.load_state_dict({'g': weights})
     return norm(in_features)
@@ -153,7 +153,7 @@ def run_silu(in_features: Float[Tensor, " ..."]) -> Float[Tensor, " ..."]:
         Float[Tensor,"..."]: of with the same shape as `in_features` with the output of applying
         SiLU to each element.
     """
-    from cs336_basics.nn.transformer import SiLU
+    from cs336_basics.models.transformer import SiLU
     silu = SiLU()
     return silu(in_features)
 
@@ -186,7 +186,7 @@ def run_swiglu(
     # swiglu.w1.weight.data = w1_weight
     # swiglu.w2.weight.data = w2_weight
     # swiglu.w3.weight.data = w3_weight
-    from cs336_basics.nn.transformer import SwiGLU
+    from cs336_basics.models.transformer import SwiGLU
     swiglu = SwiGLU(d_model=d_model, d_ff=d_ff)
     swiglu.load_state_dict({'w1.w': w1_weight, 'w2.w': w2_weight, 'w3.w': w3_weight})
     return swiglu(in_features)
@@ -210,7 +210,7 @@ def run_rope(
     Returns:
         Float[Tensor, " ... sequence_length d_k"]: Tensor with RoPEd input.
     """
-    from cs336_basics.nn.transformer import ROPE
+    from cs336_basics.models.transformer import ROPE
     rope = ROPE(Theta=theta, d_k=d_k, max_seq_len=max_seq_len)
     return rope(in_query_or_key, token_positions)
 
@@ -227,7 +227,7 @@ def run_softmax(in_features: Float[Tensor, " ..."], dim: int) -> Float[Tensor, "
         Float[Tensor, "..."]: Tensor of with the same shape as `in_features` with the output of
         softmax normalizing the specified `dim`.
     """
-    from cs336_basics.nn.transformer import softmax
+    from cs336_basics.models.transformer import softmax
     return softmax(in_features, dim=dim)
 
 def run_scaled_dot_product_attention(
@@ -248,7 +248,7 @@ def run_scaled_dot_product_attention(
     Returns:
         Float[Tensor, " ... queries d_v"]: Output of SDPA
     """
-    from cs336_basics.nn.transformer import scaled_dot_product_attention
+    from cs336_basics.models.transformer import scaled_dot_product_attention
     return scaled_dot_product_attention(Q, K, V, mask)
 
 def run_multihead_self_attention(
@@ -282,7 +282,7 @@ def run_multihead_self_attention(
         Float[Tensor, " ... sequence_length d_model"]: Tensor with the output of running your optimized, batched multi-headed attention
         implementation with the given QKV projection weights and input features.
     """
-    from cs336_basics.nn.transformer import MultiheadSelfAttention
+    from cs336_basics.models.transformer import MultiheadSelfAttention
     mha = MultiheadSelfAttention(d_model=d_model, num_heads=num_heads)
     mha.load_state_dict({'qkv_proj.w': torch.cat([q_proj_weight, k_proj_weight, v_proj_weight], dim=0),
                                   'out_proj.w': o_proj_weight})
@@ -325,7 +325,7 @@ def run_multihead_self_attention_with_rope(
         Float[Tensor, " ... sequence_length d_model"]: Tensor with the output of running your optimized, batched multi-headed attention
         implementation with the given QKV projection weights and input features.
     """
-    from cs336_basics.nn.transformer import MultiheadSelfAttention
+    from cs336_basics.models.transformer import MultiheadSelfAttention
     mha = MultiheadSelfAttention(d_model=d_model, num_heads=num_heads, theta=theta, max_seq_len=max_seq_len)
     mha.load_state_dict({'qkv_proj.w': torch.cat([q_proj_weight, k_proj_weight, v_proj_weight], dim=0),
                                   'out_proj.w': o_proj_weight})
@@ -401,7 +401,7 @@ def run_transformer_block(
         Float[Tensor, "batch sequence_length d_model"] Tensor with the output of
         running the Transformer block on the input features while using RoPE.
     """
-    from cs336_basics.nn.transformer import TransformerBlock
+    from cs336_basics.models.transformer import TransformerBlock
     transformer_block = TransformerBlock(d_model=d_model, num_heads=num_heads, d_ff=d_ff, theta=theta, max_seq_len=max_seq_len)
     
     my_weights = {'attn.qkv_proj.w': torch.cat([weights['attn.q_proj.weight'], weights['attn.k_proj.weight'], weights['attn.v_proj.weight']], dim=0),
@@ -494,7 +494,7 @@ def run_transformer_lm(
         Float[Tensor, "batch_size sequence_length vocab_size"]: Tensor with the predicted unnormalized
         next-word distribution for each token.
     """
-    from cs336_basics.nn.transformer import TransformerLM
+    from cs336_basics.models.transformer import TransformerLM
     transformer_lm = TransformerLM(vocab_size=vocab_size, context_len=context_length, d_model=d_model, num_layers=num_layers, num_heads=num_heads, d_ff=d_ff, rope_theta=rope_theta)
     my_weights = {'embedding.w': weights['token_embeddings.weight'],
                   'final_norm.g': weights['ln_final.weight'],
@@ -596,7 +596,7 @@ def run_get_batch(
         is the sampled input sequences, and the second tuple item is the corresponding
         language modeling labels.
     """
-    from cs336_basics.train.training import get_batch
+    from cs336_basics.train.utils import get_batch
     return get_batch(dataset, batch_size, context_length, device=device)
 
 def run_save_checkpoint(
@@ -615,7 +615,7 @@ def run_save_checkpoint(
             we've completed.
         out (str | os.PathLike | BinaryIO | IO[bytes]): Path or file-like object to serialize the model, optimizer, and iteration to.
     """
-    from cs336_basics.train.training import save_checkpoint
+    from cs336_basics.train.utils import save_checkpoint
     save_checkpoint(model = model, optimizer = optimizer, iteration = iteration, out = out)
 
 def run_load_checkpoint(
@@ -636,5 +636,5 @@ def run_load_checkpoint(
     Returns:
         int: the previously-serialized number of iterations.
     """
-    from cs336_basics.train.training import load_checkpoint
+    from cs336_basics.train.utils import load_checkpoint
     return load_checkpoint(src = src, model = model, optimizer = optimizer)

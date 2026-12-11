@@ -1,0 +1,46 @@
+#------ Dataset configuration ------
+dataset:
+  train_path: "data/TinyStoriesV2-GPT4-train10k-tokenized.bin"
+  valid_path: "data/TinyStoriesV2-GPT4-valid-tokenized.bin"
+model:
+  vocab_size: 50257
+  context_len: 1024
+  d_model: 1600
+  num_heads: 25
+  d_ff: 4288
+  num_layers: 48
+  rope_theta: 10000.0
+optimizer:
+  lr: 0.0001
+  beta1: 0.9
+  beta2: 0.95
+  eps: 1e-8
+  weight_decay: 0.1
+lr_scheduler:
+  min_lr: 1e-5
+  warmup_step: 1e2
+  final_step: 1e4
+# #------ Model configuration ------
+# vocab_size: 50257
+# context_len: 1024
+# d_model: 1600
+# num_heads: 25
+# d_ff: 4288
+# num_layers: 48
+# rope_theta: 10000.0
+# #------ Optimization configuration ------
+# lr: 0.0001
+# beta1: 0.9
+# beta2: 0.95
+# eps: 1e-8
+# weight_decay: 0.1
+# #------ LR Scheduler configuration ------
+# min_lr: 1e-5
+# warmup_step: 1e2
+# final_step: 1e4
+# #------ Training configuration ------
+# epochs: 2
+# batch_size: 3
+# #------ Checkpoint configuration ------
+# checkpoint_dir: "checkpoints"
+# initial_checkpoint: ~
