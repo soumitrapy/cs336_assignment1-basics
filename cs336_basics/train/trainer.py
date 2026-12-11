@@ -7,12 +7,12 @@
 # from torch.optim import Optimizer
 
 from fire import Fire
-# import numpy as np
+import numpy as np
 # from collections.abc import Iterator, Iterable
 # import os
 # import yaml
 from tqdm import tqdm
-# import random
+import random
 # import wandb
 
 import torch
@@ -148,7 +148,7 @@ def training(**kwargs):
         #     if config.kaggle:
         #         if previous_path is not None and os.path.exists(previous_path):
         #             os.remove(previous_path)
-        #         previous_path = checkpoint_path
+        #         previous_path = checkpoint_path   
 
     train_logger.finish()
 
