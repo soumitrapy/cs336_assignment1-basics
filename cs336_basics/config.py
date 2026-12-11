@@ -65,6 +65,7 @@ class TrainingConfig(BaseModel):
     device: str = "cpu"
     seed: int = 42
     kaggle: bool = False
+    #initial_checkpoint: str | None = None
 
 # class TrainingConfig(BaseModel):
 #     model_config = {"extra": "ignore"}

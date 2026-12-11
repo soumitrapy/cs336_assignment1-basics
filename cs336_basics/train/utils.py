@@ -233,27 +233,30 @@ def load_data(config: DatasetConfig) -> tuple[np.memmap, np.memmap]:
 
 def load_model_optimizer_scheduler(config: TrainingConfig) -> tuple[Module, Optimizer, CosineAnnealingScheduler, int]:
     iteration = -1
-    model = TransformerLM(vocab_size=config.vocab_size,
-                          context_len=config.context_len,
-                          num_layers=config.num_layers,
-                          d_model=config.d_model,
-                          num_heads=config.num_heads,
-                          d_ff=config.d_ff,
+    mconfig = config.model
+    oconfig = config.optimizer
+    sconfig = config.lr_scheduler
+    model = TransformerLM(vocab_size=mconfig.vocab_size,
+                          context_len=mconfig.context_len,
+                          num_layers=mconfig.num_layers,
+                          d_model=mconfig.d_model,
+                          num_heads=mconfig.num_heads,
+                          d_ff=mconfig.d_ff,
                           rope_theta=config.rope_theta,
                           ).to(config.device)
     
     optimizer = AdamW(model.parameters(),
-                      lr = config.lr,
-                      betas = (config.beta1, config.beta2),
-                      eps = config.eps,
-                      weight_decay = config.weight_decay,
+                      lr = oconfig.lr,
+                      betas = (oconfig.beta1, oconfig.beta2),
+                      eps = oconfig.eps,
+                      weight_decay = oconfig.weight_decay,
                       )
     scheduler = CosineAnnealingScheduler(optimizer,
-                                  alpha_max=config.lr,
-                                  alpha_min=config.min_lr,
-                                  T_w=config.warmup_step,
-                                  T_c=config.final_step,
+                                  alpha_max=sconfig.alpha_max,
+                                  alpha_min=sconfig.alpha_min,
+                                  T_w=sconfig.T_w,
+                                  T_c=sconfig.T_c,
                                   )
-    if config.initial_checkpoint is not None:
-        iteration = load_checkpoint(config.initial_checkpoint, model, optimizer)
+    # if config.initial_checkpoint is not None:
+    #     iteration = load_checkpoint(config.initial_checkpoint, model, optimizer)
     return model, optimizer, scheduler, iteration
