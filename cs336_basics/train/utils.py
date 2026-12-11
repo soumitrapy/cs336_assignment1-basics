@@ -252,7 +252,7 @@ def load_model_optimizer_scheduler(config: TrainingConfig) -> tuple[Module, Opti
                       weight_decay = oconfig.weight_decay,
                       )
     scheduler = CosineAnnealingScheduler(optimizer,
-                                  alpha_max=sconfig.alpha_max,
+                                  alpha_max=oconfig.lr,
                                   alpha_min=sconfig.alpha_min,
                                   T_w=sconfig.T_w,
                                   T_c=sconfig.T_c,
