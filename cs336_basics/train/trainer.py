@@ -76,10 +76,9 @@ def training(**kwargs):
         config = load_config(config_path, kwargs)
     else:
         config = kwargs
-    if config["device"] == "cuda":
-        assert torch.cuda.is_available(), "CUDA is not available"
-
     config = TrainingConfig(**config)
+    if config.device == "cuda":
+            assert torch.cuda.is_available(), "CUDA is not available"
     setup_seed(config.seed)
     train_logger = TrainingLogger(config)
     #-------------- Data Loading --------------#
