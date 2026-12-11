@@ -32,7 +32,7 @@ from cs336_basics.config import TrainingConfig
 # from cs336_basics.utils.seed_utils import setup_seed
 # from cs336_basics.utils.logging_utils import setup_logging, get_logger, setup_wandb
 
-from cs336_basics.train.utils import setup_training, load_data, load_model_optimizer_scheduler, get_batch, setup_seed, cross_entropy_loss, gradient_clipping
+from cs336_basics.train.utils import load_data, load_model_optimizer_scheduler, get_batch, setup_seed, cross_entropy_loss, gradient_clipping
 from cs336_basics.train.utils import CosineAnnealingScheduler
 from cs336_basics.utils.logging_utils import TrainingLogger
 
