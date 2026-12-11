@@ -242,7 +242,7 @@ def load_model_optimizer_scheduler(config: TrainingConfig) -> tuple[Module, Opti
                           d_model=mconfig.d_model,
                           num_heads=mconfig.num_heads,
                           d_ff=mconfig.d_ff,
-                          rope_theta=config.rope_theta,
+                          rope_theta=mconfig.rope_theta,
                           ).to(config.device)
     
     optimizer = AdamW(model.parameters(),
