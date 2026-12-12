@@ -34,9 +34,9 @@ class OptimizerConfig(BaseModel):
     weight_decay: float = 0.1
 
 class LRSchedulerConfig(BaseModel):
-    min_lr: float = 1e-5
-    warmup_step: int = 100
-    final_step: int = 10000
+    alpha_min: float = 1e-5
+    T_w: int = 100
+    T_c: int = 10000
 
 class LoggingConfig(BaseModel):
     log_path: str = "logs/training.log"
@@ -47,7 +47,6 @@ class LoggingConfig(BaseModel):
 
 class CheckpointConfig(BaseModel):
     checkpoint_dir: str = "checkpoints/testing"
-    initial_checkpoint: str | None = None
     checkpoint_interval: int = 1000
 
 class TrainingConfig(BaseModel):

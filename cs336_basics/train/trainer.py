@@ -79,6 +79,7 @@ def training(**kwargs):
     config = TrainingConfig(**config)
     if config.device == "cuda":
             assert torch.cuda.is_available(), "CUDA is not available"
+    print(config)
     setup_seed(config.seed)
     train_logger = TrainingLogger(config)
     #-------------- Data Loading --------------#
@@ -119,35 +120,20 @@ def training(**kwargs):
         # run.log(metrics)
 
 
-        # if (i+1) % config.checkpoint_interval == 0 or (i+1) == (iteration + 1 + config.n_steps):
-        #     checkpoint = {
-        #         "iteration": i,
-        #         "model": model.state_dict(),
-        #         "optimizer": optimizer.state_dict(),
-        #         "scheduler": scheduler.state_dict(),
-        #         "config": config.model_dump(),
-        #         "rng_state": {
-        #             "python": random.getstate(),
-        #             "numpy": np.random.get_state(),
-        #             "torch": torch.get_rng_state(),
-        #             "cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None
-        #         }
-        #     }
-        #     checkpoint_path = os.path.join(config.checkpoint_dir, f"checkpoint_{i}.pt")
-        #     os.makedirs(os.path.dirname(checkpoint_path), exist_ok=True)
-        #     torch.save(checkpoint, checkpoint_path)
-        #     #save_checkpoint(model=model, optimizer=optimizer, iteration=iteration, out = checkpoint_path)
-        #     artifact = wandb.Artifact(name = f"{config.run_name}_checkpoints",type = "model")
-        #     artifact.add_file(checkpoint_path, name=f"checkpoint_{i}.pt")
-        #     run.log_artifact(artifact,
-        #                      aliases=[f"checkpoint_{i}", "latest"])
-        #     logger.info(f"Checkpoint saved at step {i} to {checkpoint_path}")
-
-        #     # for kaggle disk limit
-        #     if config.kaggle:
-        #         if previous_path is not None and os.path.exists(previous_path):
-        #             os.remove(previous_path)
-        #         previous_path = checkpoint_path   
+        if (i+1) % config.checkpoint_interval == 0 or (i+1) == (iteration + 1 + config.n_steps):
+            checkpoint = {
+                "iteration": i,
+                "model": model.state_dict(),
+                "optimizer": optimizer.state_dict(),
+                "config": config.model_dump(),
+                "rng_state": {
+                    "python": random.getstate(),
+                    "numpy": np.random.get_state(),
+                    "torch": torch.get_rng_state(),
+                    "cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None
+                }
+            }
+            train_logger.save_checkpoint(checkpoint, i)
 
     train_logger.finish()
 

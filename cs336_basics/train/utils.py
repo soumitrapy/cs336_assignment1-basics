@@ -1,7 +1,7 @@
 import math
 import logging
 import numpy as np
-from typing import Optional, Callable
+from typing import Optional, Callable, Any
 from jaxtyping import Float, Int
 from collections.abc import Iterable
 
@@ -201,31 +201,6 @@ def setup_seed(seed: int = 42) -> None:
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(seed)
 
-# def setup_wandb(config: TrainingConfig) -> wandb.Run:
-#     run = wandb.init(project=config.project,
-#                      entity=config.entity,
-#                      name=config.run_name,
-#                      config=config.model_dump(),
-#     )
-#     run.define_metric("train/step")
-#     run.define_metric("train/loss", step_metric="train/step")
-#     run.define_metric("train/perplexity", step_metric="train/step")
-#     run.define_metric("train/grad_norm", step_metric="train/step")
-#     run.define_metric("train/learning_rate", step_metric="train/step")
-#     run.define_metric("val/loss", step_metric="train/step")
-#     run.define_metric("val/perplexity", step_metric="train/step")
-#     return run
-
-# def setup_training(config: TrainingConfig) -> tuple[logging.Logger, Optional[wandb.Run]]:
-#     setup_seed(config.seed)
-#     logger = get_logger(name = "training", 
-#                         log_path = config.log_path,
-#                         level = logging.DEBUG)
-#     run = None
-#     if config.use_wandb:
-#         run = setup_wandb(config)
-#     return logger, run
-
 def load_data(config: DatasetConfig) -> tuple[np.memmap, np.memmap]:
     trainds = np.memmap(config.train_path, dtype=np.uint16, mode='r')
     valds = np.memmap(config.valid_path, dtype=np.uint16, mode='r')
@@ -260,3 +235,61 @@ def load_model_optimizer_scheduler(config: TrainingConfig) -> tuple[Module, Opti
     # if config.initial_checkpoint is not None:
     #     iteration = load_checkpoint(config.initial_checkpoint, model, optimizer)
     return model, optimizer, scheduler, iteration
+
+class TrainingLogger:
+    def __init__(self, config: TrainingConfig):
+        self.config = config
+        self.use_wandb = config.logging.use_wandb
+        self.logger = get_logger(
+            name=config.logging.name,
+            path=config.logging.log_path,
+        )
+        self.run = None
+
+        if self.use_wandb:
+            self.run = wandb.init(
+                project=self.config.logging.project,
+                name=self.config.logging.name,
+                entity=self.config.logging.entity,
+                config=self.config.model_dump(),
+            )
+
+            self.logger.info(
+                f"W&B run initialized: {self.run.name}"
+            )
+
+    def log_train(self, metrics: dict[str, Any], step: int) -> None:
+        self.logger.info(f"Step {step}: Training Loss: {metrics['loss']:.4f}, Perplexity: {metrics['perplexity']:.4f}, Grad Norm: {metrics['grad_norm']:.4f}, LR: {metrics['learning_rate']:.6f}")
+
+        if self.use_wandb:
+            self.run.log({f"train/{k}": v for k, v in metrics.items()}, step=step)
+
+    def log_val(self, metrics: dict[str, Any], step: int) -> None:
+        self.logger.info(f"Step {step}: Validation Loss: {metrics['loss']:.4f}, Perplexity: {metrics['perplexity']:.4f}")
+        if self.use_wandb:
+            self.run.log({f"val/{k}": v for k, v in metrics.items()}, step=step)
+
+    def log_checkpoint(self,
+                       checkpoint: dict[str, Any],
+                       step: int,
+                       upload: bool = False) -> None:
+        os.makedirs(self.config.checkpoint.checkpoint_dir, exist_ok=True)
+        filename = self.config.checkpoint.checkpoint_dir + f"/checkpoint_{step}.pt"
+        torch.save(checkpoint, filename)
+        self.logger.info(f"Checkpoint saved at step {step} to {filename}")
+        if upload and self.use_wandb:
+            artifact = wandb.Artifact(name = f"{self.config.logging.name}_checkpoints",type = "checkpoint")
+            artifact.add_file(filename, name=f"checkpoint_{step}.pt")
+            self.run.log_artifact(artifact)
+            self.logger.info(f"Checkpoint uploaded to W&B at step {step} as artifact: {artifact.name}")
+
+        # # for kaggle disk limit
+        # if wandb.configconfig.kaggle:
+        #     if previous_path is not None and os.path.exists(previous_path):
+        #         os.remove(previous_path)
+        #     previous_path = checkpoint_path   
+
+    def finish(self) -> None:
+        if self.run is not None:
+            self.run.finish()
+        self.logger.info("Training run finished.")
