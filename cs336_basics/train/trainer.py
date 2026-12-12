@@ -20,7 +20,7 @@ from torch import Tensor
 from torch.nn import Module
 from torch.optim import Optimizer
 
-from cs336_basics.utils.config_utils import load_config
+from cs336_basics.utils.config_utils import load_config, update_config
 from cs336_basics.config import TrainingConfig
 # from cs336_basics.utils.data import get_batch
 # from cs336_basics.models.transformer import TransformerLM
@@ -74,7 +74,9 @@ def training(**kwargs):
         config_path = kwargs.pop("config_path")
         config = load_config(config_path, kwargs)
     else:
-        config = kwargs
+        config = {}
+    config = update_config(config, kwargs)
+    print(config)
     config = TrainingConfig(**config)
     if config.device == "cuda":
             assert torch.cuda.is_available(), "CUDA is not available"
@@ -87,54 +89,55 @@ def training(**kwargs):
     #-------------- Model Initialization --------------#
     model, optimizer, scheduler, iteration = load_model_optimizer_scheduler(config)
 
-    #-------------- Training Loop --------------#
-    model.train()
-    total_tokens_seen = 0
-    previous_path = None
-    pbar = tqdm(range(iteration+1, iteration+1+config.steps), desc="Training")
-    for i in pbar:
-        x, y = get_batch(trainds, config.batch_size, config.model.context_len, device=config.device)
-        loss, grad_norm = train_step(x, y, model, optimizer, scheduler)
-        total_tokens_seen += x.numel()
+#     #-------------- Training Loop --------------#
+#     model.train()
+#     total_tokens_seen = 0
+#     previous_path = None
+#     pbar = tqdm(range(iteration+1, iteration+1+config.steps), desc="Training")
+#     for i in pbar:
+#         x, y = get_batch(trainds, config.batch_size, config.model.context_len, device=config.device)
+#         loss, grad_norm = train_step(x, y, model, optimizer, scheduler)
+#         total_tokens_seen += x.numel()
 
-        metrics = {
-            "loss": loss.item(),
-            "perplexity": torch.exp(loss).item(),
-            "grad_norm": grad_norm.item(),
-            "learning_rate": scheduler.get_last_lr()[0],
-            "total_tokens_seen": total_tokens_seen,
-        }
-        train_logger.log_train(metrics, i)
-        metrics['iteration'] = i
-        pbar.set_postfix(metrics)
-
-
-        # if (i+1) % config.val_interval == 0 or (i+1) == (iteration + 1 + config.n_steps):
-        #     val_loss = validation(valds, model, config, n_steps=config.val_steps)
-        #     logger.info(f"Step {i}: Validation Loss: {val_loss:.4f}, perplexity: {torch.exp(val_loss).item():.4f}")
-        #     metrics.update({
-        #         "val/loss": val_loss.item(),
-        #         "val/perplexity": torch.exp(val_loss).item(),
-        #     })
-        # run.log(metrics)
+#         metrics = {
+#             "loss": loss.item(),
+#             "perplexity": torch.exp(loss).item(),
+#             "grad_norm": grad_norm.item(),
+#             "learning_rate": scheduler.get_last_lr()[0],
+#             "total_tokens_seen": total_tokens_seen,
+#         }
+#         train_logger.log_train(metrics, i)
+#         metrics['iteration'] = i
+#         pbar.set_postfix(metrics)
 
 
-        if (i+1) % config.checkpoint_interval == 0 or (i+1) == (iteration + 1 + config.n_steps):
-            checkpoint = {
-                "iteration": i,
-                "model": model.state_dict(),
-                "optimizer": optimizer.state_dict(),
-                "config": config.model_dump(),
-                "rng_state": {
-                    "python": random.getstate(),
-                    "numpy": np.random.get_state(),
-                    "torch": torch.get_rng_state(),
-                    "cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None
-                }
-            }
-            train_logger.save_checkpoint(checkpoint, i)
+#         # if (i+1) % config.val_interval == 0 or (i+1) == (iteration + 1 + config.n_steps):
+#         #     val_loss = validation(valds, model, config, n_steps=config.val_steps)
+#         #     logger.info(f"Step {i}: Validation Loss: {val_loss:.4f}, perplexity: {torch.exp(val_loss).item():.4f}")
+#         #     metrics.update({
+#         #         "val/loss": val_loss.item(),
+#         #         "val/perplexity": torch.exp(val_loss).item(),
+#         #     })
+#         # run.log(metrics)
 
-    train_logger.finish()
+
+
+#         if (i+1) % config.checkpoint.checkpoint_interval == 0 or (i+1) == (iteration + 1 + config.steps):
+#             checkpoint = {
+#                 "iteration": i,
+#                 "model": model.state_dict(),
+#                 "optimizer": optimizer.state_dict(),
+#                 "config": config.model_dump(),
+#                 "rng_state": {
+#                     "python": random.getstate(),
+#                     "numpy": np.random.get_state(),
+#                     "torch": torch.get_rng_state(),
+#                     "cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None
+#                 }
+#             }
+#             train_logger.save_checkpoint(checkpoint, i)
+
+#     train_logger.finish()
 
         
 
