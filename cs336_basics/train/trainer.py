@@ -91,7 +91,7 @@ def training(**kwargs):
     model.train()
     total_tokens_seen = 0
     previous_path = None
-    pbar = tqdm(range(iteration+1, iteration+1+config.n_steps), desc="Training")
+    pbar = tqdm(range(iteration+1, iteration+1+config.steps), desc="Training")
     for i in pbar:
         x, y = get_batch(trainds, config.batch_size, config.model.context_len, device=config.device)
         loss, grad_norm = train_step(x, y, model, optimizer, scheduler)
