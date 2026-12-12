@@ -67,7 +67,7 @@ def validation(valds: np.memmap,
             loss = cross_entropy_loss(logits, y)
             total_loss += loss
     model.train(was_training)
-    avg_loss = total_loss / len(indices)
+    avg_loss = total_loss / (len(indices) // config.batch_size)
     return avg_loss
 
 
