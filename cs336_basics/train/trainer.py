@@ -78,7 +78,6 @@ def training(**kwargs):
     else:
         config = {}
     config = update_config(config, kwargs)
-    print(config)
     config = TrainingConfig(**config)
     if config.device == "cuda":
             assert torch.cuda.is_available(), "CUDA is not available"
