@@ -51,23 +51,25 @@ def train_step(x: Tensor,
     scheduler.step()
     return loss, grad_norm
 
-# def validation(valds: np.memmap,
-#                model: Module,
-#                config: dict,
-#                n_steps: int = 100,
-#                ) -> Tensor:
-#     was_training = model.training
-#     model.eval()
-#     total_loss = torch.tensor(0.0, device=config.device)
-#     with torch.no_grad():
-#         for _ in range(n_steps):
-#             x, y = get_batch(valds, config.batch_size, config.context_len, device=config.device)
-#             logits = model(x)
-#             loss = cross_entropy_loss(logits, y)
-#             total_loss += loss
-#     model.train(was_training)
-#     avg_loss = total_loss / n_steps
-#     return avg_loss
+def validation(valds: np.memmap,
+               model: Module,
+               config: dict,
+               indices: list[int]
+               ) -> Tensor:
+    was_training = model.training
+    model.eval()
+    total_loss = torch.tensor(0.0, device=config.device)
+    with torch.no_grad():
+        for idx in range(0, len(indices), config.batch_size):
+            batch_indices = indices[idx:idx+config.batch_size]
+            x, y = get_batch(valds, config.batch_size, config.model.context_len, indices=batch_indices, device=config.device)
+            logits = model(x)
+            loss = cross_entropy_loss(logits, y)
+            total_loss += loss
+    model.train(was_training)
+    avg_loss = total_loss / len(indices)
+    return avg_loss
+
 
 def training(**kwargs):
     if "config_path" in kwargs:
@@ -85,6 +87,7 @@ def training(**kwargs):
     train_logger = TrainingLogger(config)
     #-------------- Data Loading --------------#
     trainds, valds = load_data(config.dataset)
+    val_indices = np.random.randint(len(valds) - config.model.context_len, size=config.val_size)
     
     #-------------- Model Initialization --------------#
     model, optimizer, scheduler, iteration = load_model_optimizer_scheduler(config)
@@ -110,19 +113,17 @@ def training(**kwargs):
         metrics['iteration'] = i
         pbar.set_postfix(metrics)
 
+        if (i+1) % config.val_interval == 0 or (i+1) == (iteration + 1 + config.n_steps):
+            train_logger.logger.info("Running validation...")
+            val_loss = validation(valds, model, config, val_indices)
+            metrics = {
+                "loss": val_loss.item(),
+                "perplexity": torch.exp(val_loss).item(),
+                }
+            train_logger.log_eval(metrics, i)
+            
 
-        # if (i+1) % config.val_interval == 0 or (i+1) == (iteration + 1 + config.n_steps):
-        #     val_loss = validation(valds, model, config, n_steps=config.val_steps)
-        #     logger.info(f"Step {i}: Validation Loss: {val_loss:.4f}, perplexity: {torch.exp(val_loss).item():.4f}")
-        #     metrics.update({
-        #         "val/loss": val_loss.item(),
-        #         "val/perplexity": torch.exp(val_loss).item(),
-        #     })
-        # run.log(metrics)
-
-
-
-        if (i+1) % config.checkpoint.checkpoint_interval == 0 or (i+1) == (iteration + 1 + config.steps):
+        if (i+1) % config.checkpoint_interval == 0 or (i+1) == (iteration + 1 + config.steps):
             checkpoint = {
                 "iteration": i,
                 "model": model.state_dict(),

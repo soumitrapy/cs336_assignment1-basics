@@ -47,7 +47,7 @@ class LoggingConfig(BaseModel):
 
 class CheckpointConfig(BaseModel):
     checkpoint_dir: str = "checkpoints/testing"
-    checkpoint_interval: int = 1000
+    #checkpoint_interval: int = 
 
 class TrainingConfig(BaseModel):
     dataset: DatasetConfig = Field(default_factory=DatasetConfig)
@@ -59,8 +59,9 @@ class TrainingConfig(BaseModel):
     #
     steps: int = 10000
     batch_size: int = 3
-    val_interval: int = 1000
-    val_steps: int = 100
+    val_interval: int = 5
+    checkpoint_interval: int = 5
+    val_size: int = 9
     device: str = "cpu"
     seed: int = 42
     kaggle: bool = False

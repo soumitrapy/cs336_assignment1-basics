@@ -168,8 +168,10 @@ def gradient_clipping(parameters: Iterable[Parameter],
 def get_batch(x: NDArray,
               batch_size: int,
               seq_len: int,
+              indices: list[int] | None = None,
               device: str = "cpu") -> tuple[Tensor, Tensor]:
-    indices = np.random.randint(0, len(x) - seq_len, size=batch_size)
+    if indices is None:
+        indices = np.random.randint(0, len(x) - seq_len, size=batch_size)
     x_batch = np.stack([x[i:i+seq_len] for i in indices])
     y_batch = np.stack([x[i+1:i+1+seq_len] for i in indices])
     return torch.tensor(x_batch, dtype=torch.long, device=device), torch.tensor(y_batch, dtype=torch.long, device=device)
@@ -264,7 +266,7 @@ class TrainingLogger:
         if self.use_wandb:
             self.run.log({f"train/{k}": v for k, v in metrics.items()}, step=step)
 
-    def log_val(self, metrics: dict[str, Any], step: int) -> None:
+    def log_eval(self, metrics: dict[str, Any], step: int) -> None:
         self.logger.info(f"Step {step}: Validation Loss: {metrics['loss']:.4f}, Perplexity: {metrics['perplexity']:.4f}")
         if self.use_wandb:
             self.run.log({f"val/{k}": v for k, v in metrics.items()}, step=step)
