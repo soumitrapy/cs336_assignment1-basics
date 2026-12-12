@@ -128,8 +128,8 @@ class CosineAnnealingScheduler:
         self.optimizer = optimizer
         self.alpha_max = alpha_max
         self.alpha_min = alpha_min
-        self.Tw = T_w
-        self.Tc = T_c
+        self.T_w = T_w
+        self.T_c = T_c
         self.t = 0
 
     def step(self):
