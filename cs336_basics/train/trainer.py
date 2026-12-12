@@ -113,7 +113,7 @@ def training(**kwargs):
         metrics['iteration'] = i
         pbar.set_postfix(metrics)
 
-        if (i+1) % config.val_interval == 0 or (i+1) == (iteration + 1 + config.n_steps):
+        if (i+1) % config.val_interval == 0 or (i+1) == (iteration + 1 + config.steps):
             train_logger.logger.info("Running validation...")
             val_loss = validation(valds, model, config, val_indices)
             metrics = {
@@ -121,7 +121,7 @@ def training(**kwargs):
                 "perplexity": torch.exp(val_loss).item(),
                 }
             train_logger.log_eval(metrics, i)
-            
+
 
         if (i+1) % config.checkpoint_interval == 0 or (i+1) == (iteration + 1 + config.steps):
             checkpoint = {
