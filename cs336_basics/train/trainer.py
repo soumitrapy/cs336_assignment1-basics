@@ -135,7 +135,7 @@ def training(**kwargs):
                     "cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None
                 }
             }
-            train_logger.save_checkpoint(checkpoint, i)
+            train_logger.log_checkpoint(checkpoint, i)
 
     train_logger.finish()
 
