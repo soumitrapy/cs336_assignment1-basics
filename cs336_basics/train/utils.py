@@ -272,7 +272,7 @@ class TrainingLogger:
     def log_checkpoint(self,
                        checkpoint: dict[str, Any],
                        step: int,
-                       upload: bool = False) -> None:
+                       upload: bool = True) -> None:
         os.makedirs(self.config.checkpoint.checkpoint_dir, exist_ok=True)
         filename = self.config.checkpoint.checkpoint_dir + f"/checkpoint_{step}.pt"
         torch.save(checkpoint, filename)
