@@ -64,19 +64,8 @@ import numpy as np
 from cs336_basics.bpe.tokenizer import BPETokenizer
 tokenizer = BPETokenizer.from_file(vocab_filepath = "checkpoints/tinystories_tokenizer/vocab.json", merges_filepath = "checkpoints/tinystories_tokenizer/merges.txt", special_tokens=['<|endoftext|>'], cache_size=2048)
 
-
-# output_filename = "data/TinyStoriesV2-GPT4-train-tokenized.bin"
-# input_filename = "data/TinyStoriesV2-GPT4-train.txt"
-# tokenizer = tinystories_tokenizer
-
-
 output_filename = "data/TinyStoriesV2-GPT4-valid-tokenized.bin"
 input_filename = "data/TinyStoriesV2-GPT4-valid.txt"
-tokenizer = tinystories_tokenizer
-
-# output_filename = "/content/drive/MyDrive/owt/owt_train_data_tokenized_by_owt.bin"
-# input_filename = "/content/cs336_assignment1-basics/data/owt_train.txt"#"data/TinyStoriesV2-GPT4-train.txt"
-# tokenizer = owt_tokenizer
 
 with open(output_filename, "wb") as output_file:
     ids = np.empty(100_000, dtype=np.uint16)  # Preallocate space for 10 million IDs
@@ -100,4 +89,18 @@ with open(output_filename, "wb") as output_file:
         if count > 0:
             ids[:count].tofile(output_file)
         print(f"total_time: {(time.time()-start_time)/60} min, total_tokens:{total_tokens}")
+```
+
+### Model Training
+```sh
+uv run python -m cs336_basics.train.trainer --config_path=configs/training_config.yaml
+
+uv run python -m cs336_basics.train.trainer --device=cuda --logging.use_wandb --model.num_layers=2 --model.num_heads=2 --steps=100 --val_interval=10 --val_size=15 --checkpoint_interval=10 --max_checkpoints=3 --logging.name=dec13steps100 
+```
+
+### Inference
+```python
+from cs336_basics.inference import decoding
+text = "Jack is a good boy"
+decoding(prompt = text, model = model, tokenizer = tinystories_tokenizer, tau = .30, p = 0.9, max_new_tokens = 100, device="cuda")
 ```
