@@ -12,16 +12,6 @@ from torch.optim import Optimizer
 
 from cs336_basics.utils.config_utils import load_config, update_config
 from cs336_basics.config import TrainingConfig
-# from cs336_basics.utils.data import get_batch
-# from cs336_basics.models.transformer import TransformerLM
-# from cs336_basics.train.utils import AdamW, cross_entropy_loss, cosine_annealing_lr
-# from cs336_basics.train.utils import cross_entropy_loss
-# from cs336_basics.utils.checkpointing import save_checkpoint, load_checkpoint
-# from cs336_basics.nn.utils.clip_grad import gradient_clipping
-
-# from cs336_basics.utils.seed_utils import setup_seed
-# from cs336_basics.utils.logging_utils import setup_logging, get_logger, setup_wandb
-
 from cs336_basics.train.utils import load_data, load_model_optimizer_scheduler, get_batch, setup_seed, cross_entropy_loss, gradient_clipping
 from cs336_basics.train.utils import CosineAnnealingScheduler, TrainingLogger
 
@@ -84,7 +74,7 @@ def training(**kwargs):
     #-------------- Training Loop --------------#
     model.train()
     total_tokens_seen = 0
-    checkpoints = []
+    prev_val_loss, checkpoints = float('inf'), []
     pbar = tqdm(range(iteration+1, iteration+1+config.steps), desc="Training")
     for i in pbar:
         x, y = get_batch(trainds, config.batch_size, config.model.context_len, device=config.device)
@@ -111,30 +101,34 @@ def training(**kwargs):
                 }
             train_logger.log_eval(metrics, i)
 
+            # checking better val loss for checkpointing
+            aliases = ["latest"]
+            if val_loss < prev_val_loss:
+                prev_val_loss = val_loss
+                aliases.append("best")
 
-        if (i+1) % config.checkpoint_interval == 0 or (i+1) == (iteration + 1 + config.steps):
-            checkpoint = {
-                "iteration": i,
-                "model": model.state_dict(),
-                "optimizer": optimizer.state_dict(),
-                "config": config.model_dump(),
-                "rng_state": {
-                    "python": random.getstate(),
-                    "numpy": np.random.get_state(),
-                    "torch": torch.get_rng_state(),
-                    "cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None
+            # checkpointing
+            if (i+1) % config.checkpoint_interval == 0 or (i+1) == (iteration + 1 + config.steps):
+                checkpoint = {
+                    "iteration": i,
+                    "model": model.state_dict(),
+                    "optimizer": optimizer.state_dict(),
+                    "config": config.model_dump(),
+                    "rng_state": {
+                        "python": random.getstate(),
+                        "numpy": np.random.get_state(),
+                        "torch": torch.get_rng_state(),
+                        "cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None
+                    }
                 }
-            }
-            if config.max_checkpoints is not None:
-                checkpoints.append(config.checkpoint.checkpoint_dir + f"/checkpoint_{i}.pt")
-                if len(checkpoints) > config.max_checkpoints:
-                    removed_checkpoint = checkpoints.pop(0)
-                    os.remove(removed_checkpoint)
-
-            train_logger.log_checkpoint(checkpoint, i)
+                if config.max_checkpoints is not None:
+                    checkpoints.append(config.checkpoint.checkpoint_dir + f"/checkpoint_{i}.pt")
+                    if len(checkpoints) > config.max_checkpoints:
+                        removed_checkpoint = checkpoints.pop(0)
+                        os.remove(removed_checkpoint)
+                train_logger.log_checkpoint(checkpoint=checkpoint, step=i, upload=True, aliases=aliases)
+                
     train_logger.finish()
-
-        
 
 if __name__ == "__main__":
     Fire(training)

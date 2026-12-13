@@ -1,5 +1,4 @@
 import math
-import logging
 import numpy as np
 from typing import Optional, Callable, Any
 from jaxtyping import Float, Int
@@ -13,7 +12,7 @@ from torch.nn import Parameter, Module
 from cs336_basics.utils.logging_utils import get_logger
 from cs336_basics.config import TrainingConfig
 from cs336_basics.models.transformer import TransformerLM
-from cs336_basics.config import TrainingConfig, LoggingConfig, DatasetConfig, ModelConfig, OptimizerConfig, LRSchedulerConfig, CheckpointConfig
+from cs336_basics.config import TrainingConfig, DatasetConfig
 
 import wandb
 from numpy.typing import NDArray
@@ -274,7 +273,8 @@ class TrainingLogger:
     def log_checkpoint(self,
                        checkpoint: dict[str, Any],
                        step: int,
-                       upload: bool = True) -> None:
+                       upload: bool = True,
+                       aliases: list[str] | None = None) -> None:
         os.makedirs(self.config.checkpoint.checkpoint_dir, exist_ok=True)
         filename = self.config.checkpoint.checkpoint_dir + f"/checkpoint_{step}.pt"
         torch.save(checkpoint, filename)
