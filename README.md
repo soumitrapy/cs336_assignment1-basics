@@ -54,3 +54,50 @@ uv run python -m cs336_basics.bpe.train --config_path=configs/bpe_training_confi
 
 uv run python -m cs336_basics.bpe.train --input_path="data/TinyStoriesV2-GPT4-train.txt" --num_chunks=4 --vocab_size=10000 --checkpoint_dir="checkpoints/tinystories_tokenizer"
 ```
+
+### Tokenization
+```python
+import time
+import os
+import numpy as np
+
+from cs336_basics.bpe.tokenizer import BPETokenizer
+tokenizer = BPETokenizer.from_file(vocab_filepath = "checkpoints/tinystories_tokenizer/vocab.json", merges_filepath = "checkpoints/tinystories_tokenizer/merges.txt", special_tokens=['<|endoftext|>'], cache_size=2048)
+
+
+# output_filename = "data/TinyStoriesV2-GPT4-train-tokenized.bin"
+# input_filename = "data/TinyStoriesV2-GPT4-train.txt"
+# tokenizer = tinystories_tokenizer
+
+
+output_filename = "data/TinyStoriesV2-GPT4-valid-tokenized.bin"
+input_filename = "data/TinyStoriesV2-GPT4-valid.txt"
+tokenizer = tinystories_tokenizer
+
+# output_filename = "/content/drive/MyDrive/owt/owt_train_data_tokenized_by_owt.bin"
+# input_filename = "/content/cs336_assignment1-basics/data/owt_train.txt"#"data/TinyStoriesV2-GPT4-train.txt"
+# tokenizer = owt_tokenizer
+
+with open(output_filename, "wb") as output_file:
+    ids = np.empty(100_000, dtype=np.uint16)  # Preallocate space for 10 million IDs
+    count = 0
+    start_time = time.time()
+    prev_min=0
+    total_tokens = 0
+    with open(input_filename, "r", encoding="utf-8") as input_file:
+        for token_id in tokenizer.encode_iterable(input_file, num_workers = os.cpu_count(), batch_size = 1024*1024, cache_size=12*1024):
+            ids[count] = token_id
+            count += 1
+            total_tokens += 1
+            if count==len(ids):
+                ids.tofile(output_file)
+                count = 0
+            total_time = (time.time() - start_time)/60
+            if total_time-prev_min > 1:
+                print(f"total_time: {total_time:.2f} min, tokens: {total_tokens}, throughput: {total_tokens/total_time:.2f} tokens/min")
+                prev_min = total_time
+
+        if count > 0:
+            ids[:count].tofile(output_file)
+        print(f"total_time: {(time.time()-start_time)/60} min, total_tokens:{total_tokens}")
+```
