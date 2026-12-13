@@ -1,19 +1,9 @@
 # import numpy as np
-# import os
-
-# import torch
-# from torch import Tensor
-# from torch.nn import Module
-# from torch.optim import Optimizer
-
+import os
 from fire import Fire
 import numpy as np
-# from collections.abc import Iterator, Iterable
-# import os
-# import yaml
 from tqdm import tqdm
 import random
-# import wandb
 
 import torch
 from torch import Tensor
@@ -67,7 +57,7 @@ def validation(valds: np.memmap,
             loss = cross_entropy_loss(logits, y)
             total_loss += loss
     model.train(was_training)
-    avg_loss = total_loss / (len(indices) // config.batch_size)
+    avg_loss = total_loss / (len(indices) // config.batch_size + (1 if len(indices) % config.batch_size != 0 else 0))
     return avg_loss
 
 
@@ -94,7 +84,7 @@ def training(**kwargs):
     #-------------- Training Loop --------------#
     model.train()
     total_tokens_seen = 0
-    previous_path = None
+    checkpoints = []
     pbar = tqdm(range(iteration+1, iteration+1+config.steps), desc="Training")
     for i in pbar:
         x, y = get_batch(trainds, config.batch_size, config.model.context_len, device=config.device)
@@ -135,8 +125,13 @@ def training(**kwargs):
                     "cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None
                 }
             }
-            train_logger.log_checkpoint(checkpoint, i)
+            if config.max_checkpoints is not None:
+                checkpoints.append(config.checkpoint.checkpoint_dir + f"/checkpoint_{i}.pt")
+                if len(checkpoints) > config.max_checkpoints:
+                    removed_checkpoint = checkpoints.pop(0)
+                    os.remove(removed_checkpoint)
 
+            train_logger.log_checkpoint(checkpoint, i)
     train_logger.finish()
 
         

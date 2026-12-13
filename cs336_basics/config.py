@@ -64,7 +64,7 @@ class TrainingConfig(BaseModel):
     val_size: int = 9
     device: str = "cpu"
     seed: int = 42
-    kaggle: bool = False
+    max_checkpoints: int | None = 2
     #initial_checkpoint: str | None = None
 
 # class TrainingConfig(BaseModel):
