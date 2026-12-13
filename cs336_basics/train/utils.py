@@ -282,7 +282,7 @@ class TrainingLogger:
         if upload and self.use_wandb:
             artifact = wandb.Artifact(name = f"{self.config.logging.name}_checkpoints",type = "checkpoint")
             artifact.add_file(filename, name=f"checkpoint_{step}.pt")
-            self.run.log_artifact(artifact)
+            self.run.log_artifact(artifact, aliases=aliases)
             self.logger.info(f"Checkpoint uploaded to W&B at step {step} as artifact: {artifact.name}")
 
         # # for kaggle disk limit
