@@ -71,8 +71,8 @@ class Inferencer:
                                            special_tokens=["<|endoftext|>"],
                                            cache_size=2048)
 
-    def generate(self, text: str) -> str:
-        output = decoding(prompt=text,
+    def generate(self, prompt: str) -> str:
+        output = decoding(prompt=prompt,
                           model=self.model,
                           tokenizer=self.tokenizer,
                           tau=self.config.tau,
