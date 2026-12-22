@@ -78,3 +78,4 @@ def main():
     text = "Once upon a time there was a king named "
     output = inferencer.generate.remote(prompt=text)
     print(f"Output: {output}")
+
