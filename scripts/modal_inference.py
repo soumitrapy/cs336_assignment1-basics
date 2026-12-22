@@ -23,7 +23,7 @@ image = (
     .uv_sync(
         uv_project_dir = ".",
     ).add_local_python_source("cs336_basics")
-    .add_local_file("configs/inference_config.yaml", "/configs/inference_config.yaml")
+    .add_local_dir("configs", "/configs")
 )
 
 @app.cls(

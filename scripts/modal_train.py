@@ -15,7 +15,7 @@ image = (
     .uv_sync(
         uv_project_dir = ".",
     ).add_local_python_source("cs336_basics")
-    .add_local_file("configs/training_config.yaml", "/configs/training_config.yaml")
+    .add_local_dir("configs", "/configs")
 )
 
 @app.function(
@@ -25,7 +25,8 @@ image = (
     timeout=3600,
 )
 def train_model(config_path: str):
-    return training(config_path=config_path)
+    training(config_path=config_path)
+    volume.commit()
 
 @app.local_entrypoint()
 def main():
