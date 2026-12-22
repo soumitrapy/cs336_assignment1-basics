@@ -1,22 +1,22 @@
 #------ Dataset configuration ------
-steps: 1
+steps: 100
 batch_size: 3
-val_interval: 1
-checkpoint_interval: 1
+val_interval: 10
+checkpoint_interval: 20
 val_size: 3
-device: "cpu"
+device: "cuda"
 seed: 42
-max_checkpoints: 10
+max_checkpoints: 2
 dataset:
   train_path: "/cs336/a1/data/TinyStoriesV2-GPT4-train-tokenized.bin"
   valid_path: "/cs336/a1/data/TinyStoriesV2-GPT4-valid-tokenized.bin"
 model:
   vocab_size: 50257
   context_len: 1024
-  d_model: 8 #1600
-  num_heads: 1 #25
-  d_ff: 4 #4288
-  num_layers: 2 #8
+  d_model: 64 #1600
+  num_heads: 16 #25
+  d_ff: 64 #4288
+  num_layers: 4 #8
   rope_theta: 10000.0
 optimizer:
   lr: 0.0001
@@ -38,4 +38,4 @@ wandb:
 checkpoint:
   checkpoint_dir: "/cs336/a1/checkpoints/models/dec22"
   upload_wandb: false
-  initial_checkpoint: "/cs336/a1/checkpoints/models/dec22/checkpoint_0.pt"
+  initial_checkpoint: ~ #"/cs336/a1/checkpoints/models/dec22/checkpoint_0.pt"

@@ -1,8 +1,6 @@
 import modal
 
 from cs336_basics.train.trainer import training
-from cs336_basics.inference import decoding
-from cs336_basics.bpe.tokenizer import BPETokenizer
 
 app = modal.App("cs336_assignment1-basics")
 
@@ -23,12 +21,12 @@ image = (
 @app.function(
     image=image,
     volumes = {"/cs336": volume},
-    #gpus = "A10G",
-    #timeout=600,
+    gpu = "A10G",
+    timeout=3600,
 )
 def train_model(config_path: str):
     return training(config_path=config_path)
 
 @app.local_entrypoint()
 def main():
-    model, optimizer, scheduler, last_iteration = train_model.remote(config_path="/configs/training_config.yaml")
+    train_model.remote(config_path="/configs/training_config.yaml")

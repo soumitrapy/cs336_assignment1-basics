@@ -135,6 +135,6 @@ def training(**kwargs):
                 train_logger.log_checkpoint(checkpoint=checkpoint, step=i, aliases=aliases)
                 
     train_logger.finish()
-    return model, optimizer, scheduler, last_iteration
+    
 if __name__ == "__main__":
     Fire(training)
