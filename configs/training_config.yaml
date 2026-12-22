@@ -1,14 +1,22 @@
 #------ Dataset configuration ------
+steps: 1
+batch_size: 3
+val_interval: 1
+checkpoint_interval: 1
+val_size: 3
+device: "cpu"
+seed: 42
+max_checkpoints: 10
 dataset:
-  train_path: "data/TinyStoriesV2-GPT4-train10k-tokenized.bin"
-  valid_path: "data/TinyStoriesV2-GPT4-valid-tokenized.bin"
+  train_path: "/cs336/a1/data/TinyStoriesV2-GPT4-train-tokenized.bin"
+  valid_path: "/cs336/a1/data/TinyStoriesV2-GPT4-valid-tokenized.bin"
 model:
   vocab_size: 50257
   context_len: 1024
-  d_model: 1600
-  num_heads: 25
-  d_ff: 4288
-  num_layers: 48
+  d_model: 8 #1600
+  num_heads: 1 #25
+  d_ff: 4 #4288
+  num_layers: 2 #8
   rope_theta: 10000.0
 optimizer:
   lr: 0.0001
@@ -20,27 +28,14 @@ lr_scheduler:
   alpha_min: 0.00001
   T_w: 100
   T_c: 10000
-# #------ Model configuration ------
-# vocab_size: 50257
-# context_len: 1024
-# d_model: 1600
-# num_heads: 25
-# d_ff: 4288
-# num_layers: 48
-# rope_theta: 10000.0
-# #------ Optimization configuration ------
-# lr: 0.0001
-# beta1: 0.9
-# beta2: 0.95
-# eps: 1e-8
-# weight_decay: 0.1
-# #------ LR Scheduler configuration ------
-# min_lr: 1e-5
-# warmup_step: 1e2
-# final_step: 1e4
-# #------ Training configuration ------
-# epochs: 2
-# batch_size: 3
-# #------ Checkpoint configuration ------
-# checkpoint_dir: "checkpoints"
-# initial_checkpoint: ~
+logging:
+  log_path: "/cs336/a1/logs/training.log"
+  log_wandb: false
+wandb:
+  entity: "soumitrapy-iit-madras"
+  project: "cs336_assignment1_basics"
+  run_name: "run_1"
+checkpoint:
+  checkpoint_dir: "/cs336/a1/checkpoints/models/dec22"
+  upload_wandb: false
+  initial_checkpoint: "/cs336/a1/checkpoints/models/dec22/checkpoint_0.pt"

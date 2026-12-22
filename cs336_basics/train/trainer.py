@@ -54,28 +54,34 @@ def validation(valds: np.memmap,
 def training(**kwargs):
     if "config_path" in kwargs:
         config_path = kwargs.pop("config_path")
-        config = load_config(config_path, kwargs)
+        config = load_config(config_path)
     else:
         config = {}
     config = update_config(config, kwargs)
     config = TrainingConfig(**config)
     if config.device == "cuda":
             assert torch.cuda.is_available(), "CUDA is not available"
-    print(config)
     setup_seed(config.seed)
-    train_logger = TrainingLogger(config)
+    train_logger = TrainingLogger(config = config, name = __name__)
+    train_logger.info(f"Training configuration: {config.model_dump()}")
+
     #-------------- Data Loading --------------#
+    train_logger.info("Loading data...")
     trainds, valds = load_data(config.dataset)
     val_indices = np.random.randint(len(valds) - config.model.context_len, size=config.val_size)
-    
+    train_logger.info(f"Data loaded. Training dataset size: {len(trainds)}, Validation dataset size: {len(valds)}, Validation size: {len(val_indices)}")
+
     #-------------- Model Initialization --------------#
     model, optimizer, scheduler, iteration = load_model_optimizer_scheduler(config)
+    train_logger.info("Model initialized.")
 
     #-------------- Training Loop --------------#
+    train_logger.info("Starting training...")
     model.train()
     total_tokens_seen = 0
     prev_val_loss, checkpoints = float('inf'), []
-    pbar = tqdm(range(iteration+1, iteration+1+config.steps), desc="Training")
+    first_iteration, last_iteration = iteration + 1, iteration + config.steps
+    pbar = tqdm(range(first_iteration, last_iteration + 1), desc="Training")
     for i in pbar:
         x, y = get_batch(trainds, config.batch_size, config.model.context_len, device=config.device)
         loss, grad_norm = train_step(x, y, model, optimizer, scheduler)
@@ -92,7 +98,7 @@ def training(**kwargs):
         metrics['iteration'] = i
         pbar.set_postfix(metrics)
 
-        if (i+1) % config.val_interval == 0 or (i+1) == (iteration + 1 + config.steps):
+        if (i+1-first_iteration) % config.val_interval == 0 or i == last_iteration:
             train_logger.logger.info("Running validation...")
             val_loss = validation(valds, model, config, val_indices)
             metrics = {
@@ -108,7 +114,7 @@ def training(**kwargs):
                 aliases.append("best")
 
             # checkpointing
-            if (i+1) % config.checkpoint_interval == 0 or (i+1) == (iteration + 1 + config.steps):
+            if (i+1-first_iteration) % config.checkpoint_interval == 0 or i == last_iteration:
                 checkpoint = {
                     "iteration": i,
                     "model": model.state_dict(),
@@ -126,9 +132,9 @@ def training(**kwargs):
                     if len(checkpoints) > config.max_checkpoints:
                         removed_checkpoint = checkpoints.pop(0)
                         os.remove(removed_checkpoint)
-                train_logger.log_checkpoint(checkpoint=checkpoint, step=i, upload=True, aliases=aliases)
+                train_logger.log_checkpoint(checkpoint=checkpoint, step=i, aliases=aliases)
                 
     train_logger.finish()
-
+    return model, optimizer, scheduler, last_iteration
 if __name__ == "__main__":
     Fire(training)

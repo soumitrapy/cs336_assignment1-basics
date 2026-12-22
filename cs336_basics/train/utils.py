@@ -190,8 +190,9 @@ def save_checkpoint(model: Module,
 def load_checkpoint(src: str | os.PathLike | typing.BinaryIO | typing.IO[bytes],
                     model: Module,
                     optimizer: Optimizer,
+                    device: str = "cpu"
                     ) -> int:
-    checkpoint = torch.load(src)
+    checkpoint = torch.load(src, weights_only=False, map_location=device)
     model.load_state_dict(checkpoint["model"])
     optimizer.load_state_dict(checkpoint["optimizer"])
     return checkpoint["iteration"]
@@ -233,25 +234,33 @@ def load_model_optimizer_scheduler(config: TrainingConfig) -> tuple[Module, Opti
                                   T_w=sconfig.T_w,
                                   T_c=sconfig.T_c,
                                   )
-    # if config.initial_checkpoint is not None:
-    #     iteration = load_checkpoint(config.initial_checkpoint, model, optimizer)
+    if config.checkpoint.initial_checkpoint is not None:
+        iteration = load_checkpoint(config.checkpoint.initial_checkpoint, model, optimizer, device=config.device)
     return model, optimizer, scheduler, iteration
 
 class TrainingLogger:
-    def __init__(self, config: TrainingConfig):
+    def __init__(self, 
+                 config: TrainingConfig,
+                 name: str | None = None):
         self.config = config
-        self.use_wandb = config.logging.use_wandb
-        self.logger = get_logger(
-            name=config.logging.name,
-            path=config.logging.log_path,
-        )
-        self.run = None
+        self.logging_config = config.logging
+        self.wandb_config = config.wandb
+        self.checkpoint_config = config.checkpoint
 
-        if self.use_wandb:
+        self.log_wandb = config.logging.log_wandb
+        self.upload_wandb = config.checkpoint.upload_wandb
+
+        self.logger = get_logger(
+            name = name if name is not None else "TrainingLogger",
+            path= self.logging_config.log_path,
+        )
+
+        self.run = None
+        if self.log_wandb:
             self.run = wandb.init(
-                project=self.config.logging.project,
-                name=self.config.logging.name,
-                entity=self.config.logging.entity,
+                project=self.wandb_config.project,
+                name=self.wandb_config.run_name,
+                entity=self.wandb_config.entity,
                 config=self.config.model_dump(),
             )
 
@@ -259,37 +268,35 @@ class TrainingLogger:
                 f"W&B run initialized: {self.run.name}"
             )
 
+    def info(self, message: str) -> None:
+        self.logger.info(message)
+        if self.log_wandb:
+            self.run.log({"info": message})
+    
     def log_train(self, metrics: dict[str, Any], step: int) -> None:
         self.logger.info(f"Step {step}: Training Loss: {metrics['loss']:.4f}, Perplexity: {metrics['perplexity']:.4f}, Grad Norm: {metrics['grad_norm']:.4f}, LR: {metrics['learning_rate']:.6f}")
 
-        if self.use_wandb:
+        if self.log_wandb:
             self.run.log({f"train/{k}": v for k, v in metrics.items()}, step=step)
 
     def log_eval(self, metrics: dict[str, Any], step: int) -> None:
         self.logger.info(f"Step {step}: Validation Loss: {metrics['loss']:.4f}, Perplexity: {metrics['perplexity']:.4f}")
-        if self.use_wandb:
+        if self.log_wandb:
             self.run.log({f"val/{k}": v for k, v in metrics.items()}, step=step)
 
     def log_checkpoint(self,
                        checkpoint: dict[str, Any],
                        step: int,
-                       upload: bool = True,
                        aliases: list[str] | None = None) -> None:
-        os.makedirs(self.config.checkpoint.checkpoint_dir, exist_ok=True)
-        filename = self.config.checkpoint.checkpoint_dir + f"/checkpoint_{step}.pt"
+        os.makedirs(self.checkpoint_config.checkpoint_dir, exist_ok=True)
+        filename = self.checkpoint_config.checkpoint_dir + f"/checkpoint_{step}.pt"
         torch.save(checkpoint, filename)
         self.logger.info(f"Checkpoint saved at step {step} to {filename}")
-        if upload and self.use_wandb:
-            artifact = wandb.Artifact(name = f"{self.config.logging.name}_checkpoints",type = "checkpoint")
+        if self.upload_wandb:
+            artifact = wandb.Artifact(name = f"{self.wandb_config.run_name}_checkpoints",type = "checkpoint")
             artifact.add_file(filename, name=f"checkpoint_{step}.pt")
             self.run.log_artifact(artifact, aliases=aliases)
-            self.logger.info(f"Checkpoint uploaded to W&B at step {step} as artifact: {artifact.name}")
-
-        # # for kaggle disk limit
-        # if wandb.configconfig.kaggle:
-        #     if previous_path is not None and os.path.exists(previous_path):
-        #         os.remove(previous_path)
-        #     previous_path = checkpoint_path   
+            self.logger.info(f"Checkpoint uploaded to W&B at step {step} as artifact: {artifact.name}") 
 
     def finish(self) -> None:
         if self.run is not None:
