@@ -27,8 +27,8 @@ def save_vocab_and_merges(vocab: dict[int, bytes],
 #         for left, right in merges:
 #             f.write(f"{left.hex()} {right.hex()}\n")
 
-def load_vocab_and_merges(vocab_path: str,
-                          merges_path: str,
+def load_vocab_and_merges(vocab_path: str | None = None,
+                          merges_path: str | None = None,
                           checkpoint_dir: str | None = None) -> tuple[dict[int, bytes], list[tuple[bytes, bytes]]]:
     if checkpoint_dir is not None:
         vocab_path = os.path.join(checkpoint_dir, "vocab.json")

@@ -11,7 +11,7 @@
 # Problem (train_bpe_tinystories): BPE Training on TinyStories (2 points)
 - a. Time: 182 sec (don't use tracemalloc during time computation), Memory: 28 MB (peak)
 longest token in vocab: b' accomplishment'
-- b. Merging is taking much time.
+- b. Pretokenization takes much time.
 
 # Problem (train_bpe_expts_owt): BPE Training on OpenWebText (2 points)
 - a. longest token: 'ÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂ'
