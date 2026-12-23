@@ -27,42 +27,43 @@ def initialize_vocab(special_tokens: list[bytes] | None = None) -> dict[int, byt
 def pretokenization_chunk(
     boundary: tuple[int, int],
     input_path: str,
-    special_tokens_pattern: bytes,
-    pretokenization_pattern: bytes,
+    special_tokens_pattern: re.Pattern,
+    pretokenization_pattern: re.Pattern,
 ) -> Counter[bytes]:
     start, end = boundary
     if str(input_path).endswith(".gz"):
-        with gzip.open(input_path, "rb") as file:
-            file.seek(start)
-            chunk = file.read(end - start)
+        opener = gzip.open
     else:
-        with open(input_path, "rb") as file:
-            file.seek(start)
-            chunk = file.read(end - start)
+        opener = open
+    with opener(input_path, "rb") as file:
+        file.seek(start)
+        chunk = file.read(end - start)
 
-    docs = re.split(special_tokens_pattern, chunk)
-    regex_pattern = re.compile(pretokenization_pattern)
     pretokens: Counter[bytes] = Counter()
-    for doc in docs:
-        for match in regex_pattern.finditer(doc):
-            pretokens[match.group(0)] += 1
+    for doc in special_tokens_pattern.split(chunk):
+        pretokens.update(
+            match.group(0) for match in pretokenization_pattern.finditer(doc)
+        )
     return pretokens
 
 def pretokenization(
     input_path: str | None = None,
     num_chunks: int = 1,
+    num_workers: int = 1,
     special_tokens: list[bytes] = [b"<|endoftext|>", b"<|unknown|>"],
     split_token: bytes = b"<|endoftext|>",
     pretokenization_pattern: bytes = br"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+""",
 ) -> Counter[bytes]:
     if str(input_path).endswith(".gz"):
-        with gzip.open(input_path, "rb") as file:
-            boundaries = find_chunk_boundaries(file=file, num_chunks=num_chunks, split_token=split_token)
+        opener = gzip.open
     else:
-        with open(input_path, "rb") as file:
-            boundaries = find_chunk_boundaries(file=file, num_chunks=num_chunks, split_token=split_token)
+        opener = open
+    
+    with opener(input_path, "rb") as file:
+        boundaries = find_chunk_boundaries(file=file, num_chunks=num_chunks, split_token=split_token)
 
-    special_tokens_pattern = b"|".join(re.escape(tok) for tok in special_tokens)
+    special_tokens_pattern = re.compile(b"|".join(re.escape(tok) for tok in special_tokens))
+    pretokenization_pattern = re.compile(pretokenization_pattern)
     pretokens: Counter[bytes] = Counter()
 
     try:
@@ -76,22 +77,12 @@ def pretokenization(
         special_tokens_pattern=special_tokens_pattern,
         pretokenization_pattern=pretokenization_pattern,
     )
-    with ctx.Pool(processes=num_chunks) as pool:
+    with ctx.Pool(processes=num_workers) as pool:
         for result in pool.imap_unordered(pretokenization_func, boundaries):
             pretokens.update(result)
 
     return pretokens
 
-    # final_pretokens = [Pretoken(value=tuple(pretoken), freq=freq) for pretoken, freq in pretokens.items()]
-    # return final_pretokens
-    # ctx = get_context("spawn")
-    # with ctx.Pool(processes=num_chunks) as pool:
-    #     results = pool.starmap(pretokenization_chunk, [(chunk, special_tokens_pattern, pretokenization_pattern) for chunk in chunks])
-    # pretokens = []
-    # for result in results:
-    #     for pretoken, freq in result.items():
-    #         pretokens.append(Pretoken(value=pretoken, freq=freq))
-    # return pretokens
 
 class Pretoken:
     def __init__(self, value: tuple[int, ...], freq: int):
@@ -256,12 +247,13 @@ def train_bpe(
         special_tokens: list[str] = ["<|endoftext|>", "<|unknown|>"],
         split_token: str = "<|endoftext|>",
         num_chunks: int = 4,
+        num_workers: int = 4,
         pretokenization_pattern: str = r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+""",
         checkpoint_dir: str | None = "checkpoints",
         log_path: str = "logs/bpe_training.log",
     ) -> tuple[dict[int, bytes], list[tuple[bytes, bytes]]]:
     # initialize vocabulary with all bytes and special tokens
-    special_tokens = [tok.encode("utf-8") for tok in special_tokens]
+    special_tokens = [tok.encode("utf-8") for tok in sorted(special_tokens, key=len, reverse=True)]
     split_token = split_token.encode("utf-8")
     pretokenization_pattern = pretokenization_pattern.encode("utf-8")
     logger = get_logger(name="BPE Training", path=log_path)
@@ -275,6 +267,7 @@ def train_bpe(
     pretokens = pretokenization(
         input_path=input_path,
         num_chunks=num_chunks,
+        num_workers=num_workers,
         special_tokens=special_tokens,
         split_token=split_token,
         pretokenization_pattern=pretokenization_pattern,
@@ -304,6 +297,7 @@ def main(**kwargs):
         special_tokens=config.special_tokens,
         split_token=config.split_token,
         num_chunks=config.num_chunks,
+        num_workers=config.num_workers,
         pretokenization_pattern=config.pretokenization_pattern,
         checkpoint_dir=config.checkpoint_dir,
         log_path=config.log_path,

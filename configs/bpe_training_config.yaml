@@ -20,6 +20,7 @@ checkpoint_dir: "checkpoints/tinystories10k_tokenizer"
 #
 special_tokens: ["<|endoftext|>"] #, "<|unknown|>"]
 split_token: "<|endoftext|>"
-num_chunks: 2
+num_chunks: 8 # give 2/3 times of number of workers
+num_workers: 2
 pretokenization_pattern: r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+"""
 log_path: "logs/bpe_training.log"
