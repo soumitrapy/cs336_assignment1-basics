@@ -1,7 +1,5 @@
-from asyncio import tasks
 import gzip
 from collections import Counter
-from typing import BinaryIO
 from multiprocessing import get_context
 from functools import partial
 from tqdm import tqdm
@@ -16,12 +14,12 @@ from cs336_basics.config import BPETrainingConfig
 
 from cs336_basics.bpe.utils import save_vocab_and_merges
 
-def initialize_vocab(special_tokens: list[bytes] | None = None) -> dict[int, bytes]:
+def initialize_vocab(special_tokens: list[str] | None = None) -> dict[int, bytes]:
     vocab = {i: bytes([i]) for i in range(256)}
     if special_tokens is not None:
         for token in special_tokens:
-            if token not in vocab.values():
-                vocab[len(vocab)] = token
+            if token.encode("utf-8") not in vocab.values():
+                vocab[len(vocab)] = token.encode("utf-8")
     return vocab
 
 def pretokenization_chunk(
@@ -29,7 +27,7 @@ def pretokenization_chunk(
     input_path: str,
     special_tokens_pattern: re.Pattern,
     pretokenization_pattern: re.Pattern,
-) -> Counter[bytes]:
+) -> Counter[str]:
     start, end = boundary
     if str(input_path).endswith(".gz"):
         opener = gzip.open
@@ -38,8 +36,9 @@ def pretokenization_chunk(
     with opener(input_path, "rb") as file:
         file.seek(start)
         chunk = file.read(end - start)
+        chunk = chunk.decode("utf-8", errors="ignore")
 
-    pretokens: Counter[bytes] = Counter()
+    pretokens: Counter[str] = Counter()
     for doc in special_tokens_pattern.split(chunk):
         pretokens.update(
             match.group(0) for match in pretokenization_pattern.finditer(doc)
@@ -50,21 +49,21 @@ def pretokenization(
     input_path: str | None = None,
     num_chunks: int = 1,
     num_workers: int = 1,
-    special_tokens: list[bytes] = [b"<|endoftext|>", b"<|unknown|>"],
-    split_token: bytes = b"<|endoftext|>",
-    pretokenization_pattern: bytes = br"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+""",
-) -> Counter[bytes]:
+    special_tokens: list[str] = ["<|endoftext|>", "<|unknown|>"],
+    split_token: str = "<|endoftext|>",
+    pretokenization_pattern: str = r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+""",
+) -> Counter[str]:
     if str(input_path).endswith(".gz"):
         opener = gzip.open
     else:
         opener = open
     
     with opener(input_path, "rb") as file:
-        boundaries = find_chunk_boundaries(file=file, num_chunks=num_chunks, split_token=split_token)
+        boundaries = find_chunk_boundaries(file=file, num_chunks=num_chunks, split_token=split_token.encode("utf-8"))
 
-    special_tokens_pattern = re.compile(b"|".join(re.escape(tok) for tok in special_tokens))
+    special_tokens_pattern = re.compile("|".join(re.escape(tok) for tok in special_tokens))
     pretokenization_pattern = re.compile(pretokenization_pattern)
-    pretokens: Counter[bytes] = Counter()
+    pretokens: Counter[str] = Counter()
 
     try:
         ctx = get_context("fork")
@@ -207,11 +206,11 @@ def single_merge(
             heapq.heappush(heap, Pair(pair, pair_counts[pair], (vocab[pair[0]], vocab[pair[1]])))
     return vocab, merges
 
-def merging(pretokens: Counter[bytes],
+def merging(pretokens: Counter[str],
             vocab: dict[int, bytes], 
             vocab_size: int,
             merges: list[tuple[bytes, bytes]] | None = None) -> tuple[dict[int, bytes], list[tuple[bytes, bytes]]]:
-    pretokens = [Pretoken(value=tuple(pretoken), freq=freq) for pretoken, freq in pretokens.items()]
+    pretokens = [Pretoken(value=tuple(pretoken.encode("utf-8")), freq=freq) for pretoken, freq in pretokens.items()]
     merges = [] if merges is None else merges
     pair_counts: dict[tuple[int, int], int] = {}
     pair2ids: dict[tuple[int, int], set[int]] = {}
@@ -252,9 +251,10 @@ def train_bpe(
         log_path: str = "logs/bpe_training.log",
     ) -> tuple[dict[int, bytes], list[tuple[bytes, bytes]]]:
     # initialize vocabulary with all bytes and special tokens
-    special_tokens = [tok.encode("utf-8") for tok in sorted(special_tokens, key=len, reverse=True)]
-    split_token = split_token.encode("utf-8")
-    pretokenization_pattern = pretokenization_pattern.encode("utf-8")
+    #special_tokens = [tok.encode("utf-8") for tok in sorted(special_tokens, key=len, reverse=True)]
+    special_tokens = sorted(special_tokens, key=len, reverse=True)
+    #split_token = split_token.encode("utf-8")
+    #pretokenization_pattern = pretokenization_pattern.encode("utf-8")
     logger = get_logger(name="BPE Training", path=log_path)
     logger.info(f"Training on: file: {input_path}, vocab size: {vocab_size}, special_tokens: {special_tokens}, chunks: {num_chunks}, workers: {num_workers}")
     logger.info("vocabulary initializing...")
@@ -270,7 +270,7 @@ def train_bpe(
         special_tokens=special_tokens,
         split_token=split_token,
         pretokenization_pattern=pretokenization_pattern,
-    ) # Counter[bytes]
+    ) # Counter[str]
     logger.info(f"Pretokenization completed. Number of unique pretokens: {len(pretokens)}")
     logger.info(f"Starting merging to reach vocab size {vocab_size}...")
     # Merging
