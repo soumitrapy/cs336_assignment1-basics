@@ -83,7 +83,6 @@ def pretokenization(
 
     return pretokens
 
-
 class Pretoken:
     def __init__(self, value: tuple[int, ...], freq: int):
         self.value = value
@@ -283,7 +282,6 @@ def train_bpe(
         logger.info("Vocabulary and merges saved.")
     return vocab, merges
 
-
 def main(**kwargs):
     if "config_path" in kwargs:
         config_path = kwargs.pop("config_path")
@@ -302,7 +300,6 @@ def main(**kwargs):
         checkpoint_dir=config.checkpoint_dir,
         log_path=config.log_path,
     )
-
 
 if __name__ == "__main__":
     import fire
