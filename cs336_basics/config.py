@@ -9,6 +9,7 @@ class BPETrainingConfig(BaseModel):
     special_tokens: list[str] = ["<|endoftext|>"]
     split_token: str = "<|endoftext|>"
     num_chunks: int = 2
+    num_workers: int = 8
     pretokenization_pattern: str = r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+"""
     log_path: str = "logs/bpe_training.log"
 
