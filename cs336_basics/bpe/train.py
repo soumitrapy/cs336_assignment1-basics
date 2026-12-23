@@ -257,13 +257,13 @@ def train_bpe(
     split_token = split_token.encode("utf-8")
     pretokenization_pattern = pretokenization_pattern.encode("utf-8")
     logger = get_logger(name="BPE Training", path=log_path)
-    logger.info(f"Training on: file: {input_path}, vocab size: {vocab_size}, special_tokens: {special_tokens}, chunks: {num_chunks}")
+    logger.info(f"Training on: file: {input_path}, vocab size: {vocab_size}, special_tokens: {special_tokens}, chunks: {num_chunks}, workers: {num_workers}")
     logger.info("vocabulary initializing...")
     vocab = initialize_vocab(special_tokens)
     logger.info("vocabulary initialized.")
 
     # pretokenization
-    logger.info(f"Pretokenizing with {num_chunks} chunk(s)...")
+    logger.info(f"Pretokenizing with {num_chunks} chunk(s) and {num_workers} worker(s)...")
     pretokens = pretokenization(
         input_path=input_path,
         num_chunks=num_chunks,
