@@ -29,7 +29,7 @@ def pretokenization_chunk(
     input_path: str,
     special_tokens_pattern: bytes,
     pretokenization_pattern: bytes,
-) -> dict[bytes, int]:
+) -> Counter[bytes]:
     start, end = boundary
     if str(input_path).endswith(".gz"):
         with gzip.open(input_path, "rb") as file:
@@ -46,7 +46,52 @@ def pretokenization_chunk(
     for doc in docs:
         for match in regex_pattern.finditer(doc):
             pretokens[match.group(0)] += 1
-    return dict(pretokens)
+    return pretokens
+
+def pretokenization(
+    input_path: str | None = None,
+    num_chunks: int = 1,
+    special_tokens: list[bytes] = [b"<|endoftext|>", b"<|unknown|>"],
+    split_token: bytes = b"<|endoftext|>",
+    pretokenization_pattern: bytes = br"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+""",
+) -> Counter[bytes]:
+    if str(input_path).endswith(".gz"):
+        with gzip.open(input_path, "rb") as file:
+            boundaries = find_chunk_boundaries(file=file, num_chunks=num_chunks, split_token=split_token)
+    else:
+        with open(input_path, "rb") as file:
+            boundaries = find_chunk_boundaries(file=file, num_chunks=num_chunks, split_token=split_token)
+
+    special_tokens_pattern = b"|".join(re.escape(tok) for tok in special_tokens)
+    pretokens: Counter[bytes] = Counter()
+
+    try:
+        ctx = get_context("fork")
+    except ValueError:
+        ctx = get_context("spawn")
+
+    pretokenization_func = partial(
+        pretokenization_chunk,
+        input_path=input_path,
+        special_tokens_pattern=special_tokens_pattern,
+        pretokenization_pattern=pretokenization_pattern,
+    )
+    with ctx.Pool(processes=num_chunks) as pool:
+        for result in pool.imap_unordered(pretokenization_func, boundaries):
+            pretokens.update(result)
+
+    return pretokens
+
+    # final_pretokens = [Pretoken(value=tuple(pretoken), freq=freq) for pretoken, freq in pretokens.items()]
+    # return final_pretokens
+    # ctx = get_context("spawn")
+    # with ctx.Pool(processes=num_chunks) as pool:
+    #     results = pool.starmap(pretokenization_chunk, [(chunk, special_tokens_pattern, pretokenization_pattern) for chunk in chunks])
+    # pretokens = []
+    # for result in results:
+    #     for pretoken, freq in result.items():
+    #         pretokens.append(Pretoken(value=pretoken, freq=freq))
+    # return pretokens
 
 class Pretoken:
     def __init__(self, value: tuple[int, ...], freq: int):
@@ -77,50 +122,6 @@ class Pretoken:
                 j += 1
         self.value = tuple(newvalue)
         return True
-
-def pretokenization(
-    input_path: str | None = None,
-    num_chunks: int = 1,
-    special_tokens: list[bytes] = [b"<|endoftext|>", b"<|unknown|>"],
-    split_token: bytes = b"<|endoftext|>",
-    pretokenization_pattern: bytes = br"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+""",
-) -> list[Pretoken]:
-    if str(input_path).endswith(".gz"):
-        with gzip.open(input_path, "rb") as file:
-            boundaries = find_chunk_boundaries(file=file, num_chunks=num_chunks, split_token=split_token)
-    else:
-        with open(input_path, "rb") as file:
-            boundaries = find_chunk_boundaries(file=file, num_chunks=num_chunks, split_token=split_token)
-
-    special_tokens_pattern = b"|".join(re.escape(tok) for tok in special_tokens)
-    pretokens: Counter[bytes] = Counter()
-
-    try:
-        ctx = get_context("fork")
-    except ValueError:
-        ctx = get_context("spawn")
-
-    pretokenization_func = partial(
-        pretokenization_chunk,
-        input_path=input_path,
-        special_tokens_pattern=special_tokens_pattern,
-        pretokenization_pattern=pretokenization_pattern,
-    )
-    with ctx.Pool(processes=num_chunks) as pool:
-        for result in pool.imap_unordered(pretokenization_func, boundaries):
-            for pretoken, freq in result.items():
-                pretokens[pretoken] += freq
-
-    final_pretokens = [Pretoken(value=tuple(pretoken), freq=freq) for pretoken, freq in pretokens.items()]
-    return final_pretokens
-    # ctx = get_context("spawn")
-    # with ctx.Pool(processes=num_chunks) as pool:
-    #     results = pool.starmap(pretokenization_chunk, [(chunk, special_tokens_pattern, pretokenization_pattern) for chunk in chunks])
-    # pretokens = []
-    # for result in results:
-    #     for pretoken, freq in result.items():
-    #         pretokens.append(Pretoken(value=pretoken, freq=freq))
-    # return pretokens
 
 class Pair:
     __slots__ = ["pair", "freq", "byte_vals"]
@@ -220,6 +221,7 @@ def merging(pretokens: list[Pretoken],
             vocab: dict[int, bytes], 
             vocab_size: int,
             merges: list[tuple[bytes, bytes]] | None = None) -> tuple[dict[int, bytes], list[tuple[bytes, bytes]]]:
+    Pretokens = [Pretoken(value=tuple(pretoken), freq=freq) for pretoken, freq in pretokens.items()]
     merges = [] if merges is None else merges
     pair_counts: dict[tuple[int, int], int] = {}
     pair2ids: dict[tuple[int, int], set[int]] = {}
@@ -276,7 +278,7 @@ def train_bpe(
         special_tokens=special_tokens,
         split_token=split_token,
         pretokenization_pattern=pretokenization_pattern,
-    )
+    ) # Counter[bytes]
     logger.info(f"Pretokenization completed. Number of unique pretokens: {len(pretokens)}")
     logger.info(f"Starting merging to reach vocab size {vocab_size}...")
     # Merging
