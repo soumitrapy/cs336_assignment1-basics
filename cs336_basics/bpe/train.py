@@ -217,11 +217,11 @@ def single_merge(
             heapq.heappush(heap, Pair(pair, pair_counts[pair], (vocab[pair[0]], vocab[pair[1]])))
     return vocab, merges
 
-def merging(pretokens: list[Pretoken],
+def merging(pretokens: Counter[bytes],
             vocab: dict[int, bytes], 
             vocab_size: int,
             merges: list[tuple[bytes, bytes]] | None = None) -> tuple[dict[int, bytes], list[tuple[bytes, bytes]]]:
-    Pretokens = [Pretoken(value=tuple(pretoken), freq=freq) for pretoken, freq in pretokens.items()]
+    pretokens = [Pretoken(value=tuple(pretoken), freq=freq) for pretoken, freq in pretokens.items()]
     merges = [] if merges is None else merges
     pair_counts: dict[tuple[int, int], int] = {}
     pair2ids: dict[tuple[int, int], set[int]] = {}
