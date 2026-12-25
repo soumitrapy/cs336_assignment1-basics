@@ -27,11 +27,19 @@ class BPETokenizer:
         merges: list[tuple[bytes, bytes]],
         special_tokens: list[str] | None = None,
         pretokenization_pattern: str = r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+""",
-        cache_size: int = 0,
+        cache_size: int = 100_000,
         ) -> None:
+        self.config = {
+            "vocab": vocab,
+            "merges": merges,
+            "special_tokens": special_tokens,
+            "pretokenization_pattern": pretokenization_pattern,
+            "cache_size": cache_size
+        }
         self.vocab = vocab
         self.merges = merges
         self.bytes2id = {v: k for k, v in vocab.items()}
+        self._byte2id = [self.bytes2id[bytes([b])] for b in range(256)]
         self.merge_ranks = {(self.bytes2id[pair[0]], self.bytes2id[pair[1]]): (i, self.bytes2id[pair[0] + pair[1]]) for i, pair in enumerate(self.merges)}
         #
         self.pretokenization_pattern = re.compile(pretokenization_pattern)
@@ -52,8 +60,8 @@ class BPETokenizer:
                     self.id2sp[count] = token
                     count += 1
             self.special_pattern = re.compile("|".join(re.escape(token) for token in self.special_tokens))
-        self._cached_bpe = lru_cache(maxsize=cache_size)(self._cached_bpe) if cache_size > 0 else None
         self.cache_size = cache_size
+        self.bpe = lru_cache(maxsize=cache_size)(self._bpe) if cache_size > 0 else self._bpe
     
     @classmethod
     def from_file(cls,
@@ -67,10 +75,12 @@ class BPETokenizer:
         return cls(vocab=vocab, merges=merges, special_tokens=special_tokens, **kwargs)
 
 
-    def _bpe(self, pretoken: str) -> Iterator[int]:
+
+    def _bpe(self, pretoken: str) -> tuple[int, ...]:
         if not pretoken:
-            return
-        ids = [self.bytes2id[bytes([b])] for b in pretoken.encode("utf-8")]
+            return tuple()
+        
+        ids = [self._byte2id[b] for b in pretoken.encode("utf-8")]
         pairs = set([(ids[i], ids[i + 1]) for i in range(len(ids) - 1)])
         ranks = {pair: self.merge_ranks.get(pair, (float('inf'), None)) for pair in pairs} # locally store for faster access
 
@@ -96,37 +106,28 @@ class BPETokenizer:
                     ranks[pair] = self.merge_ranks.get(pair, (float('inf'), None))
 
             ids = newids
-        yield from ids
+        return tuple(ids)
 
-    #@lru_cache(maxsize=4096)
-    def _cached_bpe(self, pretoken: str) -> tuple[int, ...]:
-        return tuple(self._bpe(pretoken))
-
-    def _encode_normal_text(self, text: str) -> Iterator[int]:
+    def _encode_text(self, text: str) -> Iterator[int]:
         for match in self.pretokenization_pattern.finditer(text):
-            pretoken = match.group(0)
-            #yield from self._bpe(pretoken)
-            if self._cached_bpe is not None:
-                yield from self._cached_bpe(pretoken)
-            else:
-                yield from self._bpe(pretoken)
+            yield from self.bpe(match.group(0))
 
     def _encode(self, text: str) -> Iterator[int]:
         if self.special_tokens is None:
-            yield from self._encode_normal_text(text)
+            yield from self._encode_text(text)
         else:
             last_end = 0
             for match in self.special_pattern.finditer(text):
                 start, end = match.span()
                 normal_text = text[last_end:start]
                 if normal_text:
-                    yield from self._encode_normal_text(normal_text)
+                    yield from self._encode_text(normal_text)
                 special_token = match.group(0)
                 yield self.sp2id[special_token]
                 last_end = end
             remaining_text = text[last_end:]
             if remaining_text:
-                yield from self._encode_normal_text(remaining_text)
+                yield from self._encode_text(remaining_text)
 
     def encode(self, text: str) -> list[int]:
         return list(self._encode(text))
