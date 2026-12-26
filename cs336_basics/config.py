@@ -5,12 +5,14 @@ class BPETrainingConfig(BaseModel):
     vocab_size: int = 10000
     # vocab_path: str = "checkpoints/tinystories10k_vocab.json"
     # merges_path: str = "checkpoints/tinystories10k_merges.txt"
-    checkpoint_dir: str = "checkpoints/tinystories10k"
+    checkpoint_dir: str = "checkpoints/tinystories"
     special_tokens: list[str] = ["<|endoftext|>"]
     split_token: str = "<|endoftext|>"
     num_chunks: int = 2
     num_workers: int | None = None
     pretokenization_pattern: str = r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+"""
+    mp_method: str = "forkserver" # "fork", "spawn", "forkserver"
+    heap_rebuild_ratio: int = 4
     log_path: str = "logs/bpe_training.log"
 
 class DatasetConfig(BaseModel):

@@ -23,4 +23,6 @@ split_token: "<|endoftext|>"
 num_chunks: 8 # give 2/3 times of number of workers
 num_workers: ~
 pretokenization_pattern: r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+"""
+mp_method: "forkserver" # "fork", "spawn", "forkserver"
+heap_rebuild_ratio: 4
 log_path: "logs/bpe_training.log"
