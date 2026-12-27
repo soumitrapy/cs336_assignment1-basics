@@ -9,17 +9,16 @@
 - c. any 2-byte with not of the from 110xxxxx 10xxxxxx
 
 # Problem (train_bpe_tinystories): BPE Training on TinyStories (2 points)
-- a. Time: 182 sec (don't use tracemalloc during time computation), Memory: 28 MB (peak)
-longest token in vocab: b' accomplishment'
-- b. Pretokenization takes much time.
+- Time: [Total: 243 sec, Pretokenization: 241 sec, Merging: 2.79 sec] num_workers: 4, num_chunks: 24, vocab_size: 10,000 
+- longest token: ' accomplishment'
 
 # Problem (train_bpe_expts_owt): BPE Training on OpenWebText (2 points)
-- a. longest token: 'ÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂ'
-- b. a lot of new tokens are added.
+- Time: [Total: 1852 sec, Pretokenization: 1260 sec, Merging: 590 sec] num_workers: 4, num_chunks: 100, vocab_size: 32,000
+- longest token: 'ÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂ'
 
 # Problem (tokenizer_experiments): Experiments with tokenizers (4 points)
-- a. Average compression ratio for TinyStories tokenizer: 4.11 bytes/token
-     Average compression ratio for owt tokenizer: 4.43 bytes/token
+- a. Average compression ratio for TinyStories tokenizer: 4.14 bytes/token
+     Average compression ratio for owt tokenizer: 4.48 bytes/token
 - b. Average compression ratio for TinyStories tokenizer on owt data: 3.26 bytes/token. As tinystories tokenizer have not seen more general data set like owt, so the compression will be lower compared to the owt trained tokenizer.
 - c. Average throughput for owt tokenizer on owt data: 414148.82 bytes/second or 0.41 MB/second
 To process 852 GB data, it would take 571.45 hours

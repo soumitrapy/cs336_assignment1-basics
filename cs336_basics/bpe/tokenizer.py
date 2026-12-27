@@ -166,7 +166,7 @@ class BPETokenizer:
             texts: Iterable[str], 
             num_workers: int = 4, 
             batch_size: int = 1024*1024, 
-            cache_size: int | None = 1024*4,
+            worker_cache_size: int | None = None,
             mp_method: str = "forkserver",
         ) -> Iterator[int]:
         # sequential processing if num_workers <= 1
@@ -181,7 +181,7 @@ class BPETokenizer:
                 "merges": self.merges,
                 "special_tokens": self.special_tokens,
                 "pretokenization_pattern": self.pretokenization_pattern.pattern,
-                "cache_size": self.cache_size if cache_size is None else cache_size
+                "cache_size": max(self.cache_size//num_workers, 10_000) if worker_cache_size is None else worker_cache_size
             }
             with ctx.Pool(processes=num_workers, initializer=init_worker, initargs=(config,)) as pool:
                 for ids in pool.imap(worker_encode, batches):
