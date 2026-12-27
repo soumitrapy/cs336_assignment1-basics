@@ -1,6 +1,7 @@
 import regex as re
 import numpy as np
 import os
+import time
 from typing import Iterable, Iterator
 #from concurrent.futures import ProcessPoolExecutor
 import warnings
@@ -191,11 +192,13 @@ class BPETokenizer:
             self,
             input_path: str,
             output_path: str,
+            log_interval_seconds: int = 30,
             **kwargs
         ) -> None:
         with open(output_path, "wb") as out:
             ids = np.empty(100_000, dtype=np.uint16)  # Preallocate space for 10 million IDs
             count = 0
+            prev_time, total_tokens = time.time(), 0
             with open(input_path, "r", encoding="utf-8") as file:
                 for token_id in self.encode_iterable(file, **kwargs):
                     ids[count] = token_id
@@ -203,6 +206,12 @@ class BPETokenizer:
                     if count==len(ids):
                         ids.tofile(out)
                         count = 0
+
+                    total_tokens += 1
+                    current_time = time.time()
+                    if current_time - prev_time >= log_interval_seconds:
+                        print(f"Encoded: {total_tokens} tokens. Averge Throughput: {total_tokens/(current_time-prev_time):.2f} tokens/sec")
+                        prev_time = current_time
                 if count > 0:
                     ids[:count].tofile(out)
 
