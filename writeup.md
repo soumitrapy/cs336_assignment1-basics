@@ -20,8 +20,10 @@
 - a. Average compression ratio for TinyStories tokenizer: 4.14 bytes/token
      Average compression ratio for owt tokenizer: 4.48 bytes/token
 - b. Average compression ratio for TinyStories tokenizer on owt data: 3.26 bytes/token. As tinystories tokenizer have not seen more general data set like owt, so the compression will be lower compared to the owt trained tokenizer.
-- c. Average throughput for owt tokenizer on owt data: 414148.82 bytes/second or 0.41 MB/second
-To process 852 GB data, it would take 571.45 hours
+- c. Average throughput for owt tokenizer on owt data: 2259903.50 bytes/second or 2.26 MB/second
+To process 852 GB data, it would take 104.72 hours
+To process whole owt train data, it would take 1.47 hours
+[setup: num_workers = 4, batch_size = 1024, worker_cache_size = 100_000, mp_method = "fork"]
 - d.as uint16 can represent total 2^16 unsigned numbers. and my vocab has only 32k id, so it is sufficient for my use case.
 
 # Problem (transformer_accounting): Transformer LM resource accounting (5 points)
