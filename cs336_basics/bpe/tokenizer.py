@@ -1,11 +1,15 @@
 import regex as re
+import numpy as np
+import os
 from typing import Iterable, Iterator
 #from concurrent.futures import ProcessPoolExecutor
 import warnings
 from functools import lru_cache
 from multiprocessing import get_context
+from itertools import pairwise
+from heapq import heapify, heappop, heappush
 
-from cs336_basics.bpe.utils import load_vocab_and_merges, create_batch
+from cs336_basics.bpe.utils import load_vocab_and_merges
 
 _tokenizer = None
 def init_worker(config: dict):
@@ -18,6 +22,18 @@ def worker_encode(batch: tuple[str, ...]) -> tuple[int, ...]:
         ids.extend(_tokenizer._encode(text))
     return tuple(ids)
 
+def create_batch(texts: Iterable[str], batch_size: int = 1024*1024) -> Iterator[tuple[str,...]]:
+    batch = []
+    total_size = 0
+    for text in texts:
+        if len(batch) > 1 and total_size + len(text) > batch_size:
+            yield tuple(batch)
+            batch = []
+            total_size = 0
+        batch.append(text)
+        total_size += len(text)       
+    if batch:
+        yield tuple(batch)
 
 
 class BPETokenizer:
@@ -40,7 +56,8 @@ class BPETokenizer:
         self.merges = merges
         self.bytes2id = {v: k for k, v in vocab.items()}
         self._byte2id = [self.bytes2id[bytes([b])] for b in range(256)]
-        self.merge_ranks = {(self.bytes2id[pair[0]], self.bytes2id[pair[1]]): (i, self.bytes2id[pair[0] + pair[1]]) for i, pair in enumerate(self.merges)}
+        self.ranks = {(self.bytes2id[pair[0]], self.bytes2id[pair[1]]): (i, self.bytes2id[pair[0] + pair[1]]) for i, pair in enumerate(merges)}
+        #self.merge_ranks = {(self.bytes2id[pair[0]], self.bytes2id[pair[1]]): (i, self.bytes2id[pair[0] + pair[1]]) for i, pair in enumerate(self.merges)}
         #
         self.pretokenization_pattern = re.compile(pretokenization_pattern)
         self.special_tokens = None
@@ -74,39 +91,51 @@ class BPETokenizer:
         vocab, merges = load_vocab_and_merges(vocab_path=vocab_filepath, merges_path=merges_filepath)
         return cls(vocab=vocab, merges=merges, special_tokens=special_tokens, **kwargs)
 
-
-
-    def _bpe(self, pretoken: str) -> tuple[int, ...]:
+    def _bpe(
+            self,
+            pretoken: str,
+            ) -> tuple[int, ...]:
         if not pretoken:
             return tuple()
-        
         ids = [self._byte2id[b] for b in pretoken.encode("utf-8")]
-        pairs = set([(ids[i], ids[i + 1]) for i in range(len(ids) - 1)])
-        ranks = {pair: self.merge_ranks.get(pair, (float('inf'), None)) for pair in pairs} # locally store for faster access
+        n = len(ids)
+        prev = list(range(-1, n - 1))
+        next = list(range(1, n + 1))
+        next[-1] = -1
+        heap = []
 
-        while len(ids) > 1:
-            best_pair = min(pairs, key=lambda pair: ranks[pair][0], default=None)
-            if best_pair is None or ranks[best_pair][1] is None:
-                break
-            newids = []
-            _, merged_id = ranks[best_pair]
-            i = 0
-            while i < len(ids):
-                if i < len(ids) - 1 and (ids[i], ids[i + 1]) == best_pair:
-                    newids.append(merged_id)
-                    i += 2
-                else:
-                    newids.append(ids[i])
-                    i += 1
-            pairs.clear()
-            for i in range(1, len(newids)):
-                pair = (newids[i - 1], newids[i])
-                pairs.add(pair)
-                if pair not in ranks:
-                    ranks[pair] = self.merge_ranks.get(pair, (float('inf'), None))
+        def add_pair_to_heap(left: int, right: int):
+            if left == -1 or right == -1:
+                return
+            pair = (ids[left], ids[right])
+            if pair in self.ranks:
+                rank, merged_id = self.ranks[pair]
+                heappush(heap, (rank, left, pair[0], pair[1], merged_id))
 
-            ids = newids
-        return tuple(ids)
+        # heap initialization: push all pairs into the heap
+        for left in range(n-1):
+            add_pair_to_heap(left, left + 1)
+
+        while heap:
+            rank, left, a, b, merged_id = heappop(heap)
+            right = next[left]
+
+            if left == -1 or right == -1 or ids[left] != a or ids[right] != b:
+                continue
+
+            ids[left] = merged_id
+            ids[right] = -1
+
+            before, after = prev[left], next[right]
+            next[left] = after
+            if after!=-1:
+                prev[after] = left
+                add_pair_to_heap(left, after)
+
+            if before != -1:
+                add_pair_to_heap(before, left)
+
+        return tuple(id for id in ids if id != -1)
 
     def _encode_text(self, text: str) -> Iterator[int]:
         for match in self.pretokenization_pattern.finditer(text):
@@ -132,18 +161,21 @@ class BPETokenizer:
     def encode(self, text: str) -> list[int]:
         return list(self._encode(text))
 
-
-    def encode_iterable(self, texts: Iterable[str], num_workers: int = 4, batch_size: int = 1024*1024, cache_size: int | None = 1024*4) -> Iterator[int]:
+    def encode_iterable(
+            self, 
+            texts: Iterable[str], 
+            num_workers: int = 4, 
+            batch_size: int = 1024*1024, 
+            cache_size: int | None = 1024*4,
+            mp_method: str = "forkserver",
+        ) -> Iterator[int]:
         # sequential processing if num_workers <= 1
         if num_workers <= 1:
             for text in texts:
                 yield from self._encode(text)
         else:
             batches = create_batch(texts, batch_size=batch_size)
-            try:
-                ctx = get_context("fork")
-            except:
-                ctx = get_context("spawn")
+            ctx = get_context(mp_method)
             config = {
                 "vocab": self.vocab,
                 "merges": self.merges,
@@ -155,7 +187,24 @@ class BPETokenizer:
                 for ids in pool.imap(worker_encode, batches):
                     yield from ids
 
-            
+    def encode_file(
+            self,
+            input_path: str,
+            output_path: str,
+            **kwargs
+        ) -> None:
+        with open(output_path, "wb") as out:
+            ids = np.empty(100_000, dtype=np.uint16)  # Preallocate space for 10 million IDs
+            count = 0
+            with open(input_path, "r", encoding="utf-8") as file:
+                for token_id in self.encode_iterable(file, **kwargs):
+                    ids[count] = token_id
+                    count += 1
+                    if count==len(ids):
+                        ids.tofile(out)
+                        count = 0
+                if count > 0:
+                    ids[:count].tofile(out)
 
     def decode(self, ids: list[int]) -> str:
         tokens =  []
