@@ -1,5 +1,5 @@
 from __future__ import annotations
-
+import time
 from array import array
 from collections import Counter
 from itertools import pairwise
@@ -511,6 +511,7 @@ def train_bpe(
 
     # pretokenization
     logger.info(f"Pretokenizing with {num_chunks} chunk(s) and {num_workers} worker(s)...")
+    start_time = time.time()
     pretokens = pretokenization(
         input_path=input_path,
         num_chunks=num_chunks,
@@ -520,11 +521,12 @@ def train_bpe(
         pretokenization_pattern=pretokenization_pattern,
         mp_method=mp_method,
     ) # Counter[str]
-    logger.info(f"Pretokenization completed. Number of unique pretokens: {len(pretokens)}")
+    logger.info(f"Pretokenization completed. Number of unique pretokens: {len(pretokens)}, time taken: {time.time() - start_time:.2f} seconds")
     logger.info(f"Starting merging to reach vocab size {vocab_size}...")
+    start_time = time.time()
     # Merging
     vocab, merges = merging(pretokens=pretokens, vocab=vocab, vocab_size=vocab_size, heap_rebuild_ratio= heap_rebuild_ratio, merges=None)
-    logger.info(f"Merging completed. Final vocabulary size: {len(vocab)}")
+    logger.info(f"Merging completed. Final vocabulary size: {len(vocab)}, time taken: {time.time() - start_time:.2f} seconds")
     if checkpoint_dir:
         logger.info(f"Saving vocabulary and merges to checkpoint directory: {checkpoint_dir}")
         save_vocab_and_merges(vocab=vocab, merges=merges, checkpoint_dir=checkpoint_dir)
