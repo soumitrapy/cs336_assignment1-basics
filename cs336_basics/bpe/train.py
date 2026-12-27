@@ -7,12 +7,11 @@ from typing import TypeAlias
 import os
 import gzip
 from collections import Counter
-from multiprocessing import get_context
+from multiprocessing import get_context, pool
 from functools import partial
 from tqdm import tqdm
 import heapq
 import regex as re
-from functools import reduce
 
 from cs336_basics.bpe.utils import find_chunk_boundaries
 from cs336_basics.utils.config_utils import load_config
@@ -30,92 +29,37 @@ def initialize_vocab(special_tokens: list[str] | None = None) -> dict[int, bytes
                 vocab[len(vocab)] = token.encode("utf-8")
     return vocab
 
-# def pretokenization_chunk(
-#     boundary: tuple[int, int],
-#     input_path: str,
-#     special_tokens_pattern: re.Pattern,
-#     pretokenization_pattern: re.Pattern,
-# ) -> Counter[str]:
-#     start, end = boundary
-#     if str(input_path).endswith(".gz"):
-#         opener = gzip.open
-#     else:
-#         opener = open
-#     with opener(input_path, "rb") as file:
-#         file.seek(start)
-#         chunk = file.read(end - start)
-#         chunk = chunk.decode("utf-8", errors="ignore")
+_WORKER_FILE = None
+_SPECIAL_TOKENS_PATTERN = None
+_PRETOKENIZATION_PATTERN = None
 
-#     pretokens: Counter[str] = Counter()
-#     for doc in special_tokens_pattern.split(chunk):
-#         pretokens.update(
-#             match.group(0) for match in pretokenization_pattern.finditer(doc)
-#         )
-#     return pretokens
+def init_worker(
+        input_path: str,
+        special_tokens: list[str],
+        pretokenization_pattern: str,
+) -> None:
+    global _WORKER_FILE, _SPECIAL_TOKENS_PATTERN, _PRETOKENIZATION_PATTERN
+    if str(input_path).endswith(".gz"):
+        _WORKER_FILE = gzip.open(input_path, "rb")
+    else:
+        _WORKER_FILE = open(input_path, "rb")
+    _SPECIAL_TOKENS_PATTERN = re.compile("|".join(re.escape(tok) for tok in special_tokens))
+    _PRETOKENIZATION_PATTERN = re.compile(pretokenization_pattern)
 
-# def pretokenization(
-#     input_path: str | None = None,
-#     num_chunks: int = 1,
-#     num_workers: int = 1,
-#     special_tokens: list[str] = ["<|endoftext|>", "<|unknown|>"],
-#     split_token: str = "<|endoftext|>",
-#     pretokenization_pattern: str = r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+""",
-#     mp_method: str = "forkserver",
-# ) -> Counter[str]:
-#     if str(input_path).endswith(".gz"):
-#         opener = gzip.open
-#     else:
-#         opener = open
-    
-#     with opener(input_path, "rb") as file:
-#         boundaries = find_chunk_boundaries(file=file, num_chunks=num_chunks, split_token=split_token.encode("utf-8"))
+def worker_pretokenization(
+    boundary: tuple[int, int],
+) -> Counter[str]:
+    start, end = boundary
+    _WORKER_FILE.seek(start)
+    chunk = _WORKER_FILE.read(end - start)
+    chunk = chunk.decode("utf-8", errors="ignore")
 
-#     special_tokens_pattern = re.compile("|".join(re.escape(tok) for tok in special_tokens))
-#     pretokenization_pattern = re.compile(pretokenization_pattern)
-#     pretokens: Counter[str] = Counter()
-
-#     if num_workers == 1:
-#         for boundary in boundaries:
-#             result = pretokenization_chunk(
-#                 boundary=boundary,
-#                 input_path=input_path,
-#                 special_tokens_pattern=special_tokens_pattern,
-#                 pretokenization_pattern=pretokenization_pattern,
-#             )
-#             pretokens.update(result)
-#         return pretokens
-    
-#     ctx = get_context(mp_method)
-#     pretokenization_func = partial(
-#         pretokenization_chunk,
-#         input_path=input_path,
-#         special_tokens_pattern=special_tokens_pattern,
-#         pretokenization_pattern=pretokenization_pattern,
-#     )
-#     with ctx.Pool(processes=num_workers) as pool:
-#         for result in pool.imap_unordered(pretokenization_func, boundaries):
-#             pretokens.update(result)
-
-#     return pretokens
-
-def pre_tokenize_chunk(chunk: str, special_pattern: re.Pattern, pretokenization_pattern: re.Pattern) -> dict[str, int]:
-    """Regex tokenizes the chunk. Splits first on special tokens, then uses PAT."""
-    freqs: dict[str, int] = {}
-    sub_chunks = special_pattern.split(chunk) if special_pattern else [chunk]
-
-    for sub_chunk in sub_chunks:
-        for match in pretokenization_pattern.finditer(sub_chunk):
-            freqs[match.group(0)] = freqs.get(match.group(0), 0) + 1
-
-    return freqs
-
-def merge_freq_dicts(dict1: dict[str, int], dict2: dict[str, int]) -> dict[str, int]:
-    """Adds frequencies from dict2 into dict1."""
-    result = dict1.copy()
-    for key, value in dict2.items():
-        result[key] = result.get(key, 0) + value
-    return result
-
+    pretokens: Counter[str] = Counter()
+    for doc in _SPECIAL_TOKENS_PATTERN.split(chunk):
+        pretokens.update(
+            match.group(0) for match in _PRETOKENIZATION_PATTERN.finditer(doc)
+        )
+    return pretokens
 
 def pretokenization(
     input_path: str | None = None,
@@ -125,49 +69,33 @@ def pretokenization(
     split_token: str = "<|endoftext|>",
     pretokenization_pattern: str = r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+""",
     mp_method: str = "forkserver",
-) -> dict[str, int]:
-    """
-    Tokenizes a file in parallel and returns the aggregated frequency of each token.
-    """
-# def pre_tokenize(input_path: str, special_tokens: list[str]) -> dict[tuple[bytes], int]:
-#     """
-#     Splits a file into chunks aligned with <|endoftext|>, then tokenizes each chunk
-#     in parallel. Returns aggregated frequency dict.
-#     """
-#     num_processes = mp.cpu_count()
-#     pool = mp.Pool(processes=num_processes)
-#     chunk_freqs = []
-#     special_pattern = re.compile("|".join(re.escape(tok) for tok in special_tokens)) if special_tokens else None
-    
-    special_tokens_pattern = re.compile("|".join(re.escape(tok) for tok in special_tokens))
-    pretokenization_pattern = re.compile(pretokenization_pattern)
-    chunk_freqs = []
-    ctx = get_context(mp_method)
-    pool = ctx.Pool(processes=num_workers)
-
+) -> Counter[str]:
     if str(input_path).endswith(".gz"):
         opener = gzip.open
     else:
         opener = open
+    
+    with opener(input_path, "rb") as file:
+        boundaries = find_chunk_boundaries(file=file, num_chunks=num_chunks, split_token=split_token.encode("utf-8"))
 
-    with opener(input_path, "rb") as f:
-        boundaries = find_chunk_boundaries(file=f, num_chunks=num_chunks, split_token=split_token.encode("utf-8"))
-        # Read each chunk in bytes, decode, then apply_async for parallel tokenization
-        for (start, end) in boundaries:
-            f.seek(start)
-            chunk_bytes = f.read(end - start)
-            chunk_str = chunk_bytes.decode("utf-8", errors="ignore")
-            chunk_freqs.append(pool.apply_async(pre_tokenize_chunk, (chunk_str, special_tokens_pattern, pretokenization_pattern)))
+    pretokens: Counter[str] = Counter()
 
-    pool.close()
-    pool.join()
-
-    # Collect and merge partial results
-    freq_dicts = [res.get() for res in chunk_freqs]
-    combined_freqs = reduce(merge_freq_dicts, freq_dicts, {})
-    return combined_freqs
-
-
+    if num_workers <= 1:
+        init_worker(input_path, special_tokens, pretokenization_pattern)
+        for boundary in boundaries:
+            result = worker_pretokenization(boundary)
+            pretokens.update(result)
+        return pretokens
+    
+    ctx = get_context(mp_method)
+    with ctx.Pool(
+        processes=num_workers,
+        initializer=init_worker,
+        initargs=(input_path, special_tokens, pretokenization_pattern)
+    ) as pool:
+        for result in pool.imap_unordered(worker_pretokenization, boundaries, chunksize=1):
+            pretokens.update(result)
+    return pretokens
 
 class LinkedPretokens:
     """
@@ -187,7 +115,7 @@ class LinkedPretokens:
 
     def __init__(
         self,
-        pretokens: Counter[str] | dict[str, int],
+        pretokens: Counter[str],
     ) -> None:
 
         self.tokens = array("I")    # token IDs of all pretokens concatenated
@@ -213,7 +141,7 @@ class LinkedPretokens:
 
     def _initialize(
         self,
-        pretokens: Counter[str] | dict[str, int],
+        pretokens: Counter[str],
     ) -> None:
         
         for pretoken, freq in pretokens.items():
@@ -466,7 +394,7 @@ class PairHeap:
         return len(self.heap)
     
 def merging(
-    pretokens: Counter[str] | dict[str, int],
+    pretokens: Counter[str],
     vocab: dict[int, bytes],
     vocab_size: int,
     heap_rebuild_ratio: int = 4,
@@ -558,163 +486,6 @@ def merging(
             pbar.update(1)
 
     return vocab, merges
-
-# class Pretoken:
-#     def __init__(self, value: tuple[int, ...], freq: int):
-#         self.value = value
-#         self.freq = freq
-
-#     def _search_pair(self, pair: tuple[int, int]) -> list[int]:
-#         idx = []
-#         prev = -3
-#         for i in range(len(self.value) - 1):
-#             if (self.value[i], self.value[i + 1]) == pair and i-1 != prev:
-#                 idx.append(i)
-#                 prev = i
-#         return idx
-
-#     def _merge(self, pair: tuple[int, int], merged_token: int) -> bool:
-#         idx = self._search_pair(pair)
-#         if len(idx) == 0:
-#             return False
-#         j = 0
-#         newvalue: list[int] = []
-#         while j < len(self.value):
-#             if j in idx:
-#                 newvalue.append(merged_token)
-#                 j += 2
-#             else:
-#                 newvalue.append(self.value[j])
-#                 j += 1
-#         self.value = tuple(newvalue)
-#         return True
-
-# class Pair:
-#     __slots__ = ["pair", "freq", "byte_values"]
-#     def __init__(self, pair: tuple[int, int], freq: int, byte_values: tuple[bytes, bytes]):
-#         self.pair = pair
-#         self.freq = freq
-#         self.byte_values = byte_values
-
-#     def __lt__(self, other: "Pair") -> bool:
-#         if self.freq == other.freq:
-#             return self.byte_values > other.byte_values  # For deterministic behavior
-#         return self.freq > other.freq  # For max-heap behavior
-
-# def single_merge(
-#     pretokens: list[Pretoken],
-#     heap: list[Pair],
-#     pair_counts: dict[tuple[int, int], int],
-#     pair2ids: dict[tuple[int, int], set[int]],
-#     id2pretoken: dict[int, Pretoken],
-#     vocab: dict[int, bytes],
-#     merges: list[tuple[bytes, bytes]],
-# ) -> tuple[dict[int, bytes], list[tuple[bytes, bytes]]]:
-#     topPair = None
-#     while heap:
-#         candidate = heapq.heappop(heap)
-#         if pair_counts.get(candidate.pair, 0) == candidate.freq:
-#             topPair = candidate
-#             break
-#     if topPair is None:
-#         print("All pairs have been merged. Total vocabulary size {}.".format(len(vocab)))
-#         return vocab, merges
-
-#     top = topPair.pair
-#     byte_values = topPair.byte_values
-#     new_token = len(vocab)
-#     merges.append(byte_values)
-#     vocab[new_token] = byte_values[0] + byte_values[1]
-
-#     # Updates
-#     #pair_counts.pop(top)
-#     #ids = pair2ids[top].copy()  # Copy to avoid modification during iteration
-#     #ids = pair2ids.pop(top)
-#     ids = pair2ids[top].copy()
-#     #print(top, len(ids))
-#     #new_pairs = set()
-#     updated_pairs = set()
-#     for id in ids:
-#         new_pairs = {}
-#         prev_pairs = {}
-#         pretoken = id2pretoken[id]
-#         for i in range(len(pretoken.value) - 1):
-#             pair = (pretoken.value[i], pretoken.value[i + 1])
-#             prev_pairs[pair] = prev_pairs.get(pair, 0) + pretoken.freq
-#             # if pair == top:
-#             #     continue  # Skip the pair that is being merged
-#             # pair_counts[pair] -= pretoken.freq
-#             # pair2ids[pair].discard(id)
-#             # if pair_counts[pair] <= 0:
-#             #     pair_counts.pop(pair)
-#                 #pair2ids.pop(pair)
-            
-#         pretoken._merge(pair=top, merged_token=new_token)
-#         for i in range(len(pretoken.value) - 1):
-#             pair = (pretoken.value[i], pretoken.value[i + 1])
-#             new_pairs[pair] = new_pairs.get(pair, 0) + pretoken.freq
-#             # pair_counts[pair] = pair_counts.get(pair, 0) + pretoken.freq
-#             # if pair[0]==new_token or pair[1]==new_token:
-#             #     new_pairs.add(pair)
-#             # if pair not in pair2ids:
-#             #     pair2ids[pair] = set()
-#             # pair2ids[pair].add(id)
-#         all_pairs = set(new_pairs.keys()) | set(prev_pairs.keys())
-#         for pair in all_pairs:
-#             delta = new_pairs.get(pair, 0) - prev_pairs.get(pair, 0)
-#             if delta != 0:
-#                 pair_counts[pair] = pair_counts.get(pair, 0) + delta
-#                 if pair not in pair2ids:
-#                     pair2ids[pair] = set()
-#                 if new_pairs.get(pair, 0) > 0:
-#                     pair2ids[pair].add(id)
-#                 else:
-#                     pair2ids[pair].discard(id)
-#                 if pair_counts[pair] <= 0:
-#                     pair_counts.pop(pair)
-#                     pair2ids.pop(pair)
-#                 updated_pairs.add(pair)
-#         pretokens[id] = pretoken
-#     #print(new_pairs)
-#     # Pushing newly created pairs to the heap
-#     assert top not in pair_counts, f"pair_counts[top]={pair_counts[top]}"
-#     for pair in updated_pairs:
-#         if pair_counts.get(pair, 0) > 0:
-#             heapq.heappush(heap, Pair(pair, pair_counts[pair], (vocab[pair[0]], vocab[pair[1]])))
-#     return vocab, merges
-
-# def merging(pretokens: Counter[str],
-#             vocab: dict[int, bytes], 
-#             vocab_size: int,
-#             merges: list[tuple[bytes, bytes]] | None = None) -> tuple[dict[int, bytes], list[tuple[bytes, bytes]]]:
-#     pretokens = [Pretoken(value=tuple(pretoken.encode("utf-8")), freq=freq) for pretoken, freq in pretokens.items()]
-#     merges = [] if merges is None else merges
-#     pair_counts: dict[tuple[int, int], int] = {}
-#     pair2ids: dict[tuple[int, int], set[int]] = {}
-#     id2pretoken = {i: pretoken for i, pretoken in enumerate(pretokens)}
-#     # initialization
-#     for id, pretoken in id2pretoken.items():
-#         k = len(pretoken.value)
-#         for i in range(k - 1):
-#             pair = (pretoken.value[i], pretoken.value[i + 1])
-#             pair_counts[pair] = pair_counts.get(pair, 0) + pretoken.freq
-#             if pair not in pair2ids:
-#                 pair2ids[pair] = set()
-#             pair2ids[pair].add(id)
-    
-#     heap = [Pair(pair, freq, (vocab[pair[0]], vocab[pair[1]])) for pair, freq in pair_counts.items()]
-#     heapq.heapify(heap)
-#     with tqdm(total=vocab_size - len(vocab), desc="Merging pairs...") as pbar:
-#         while len(vocab) < vocab_size:
-#             if len(pair_counts) == 0:
-#                 print(f"All pairs have been merged. Total vocabulary size {len(vocab)}.")
-#                 break
-#             vocab, merges = single_merge(pretokens, heap, pair_counts, pair2ids, id2pretoken, vocab, merges)
-#             if len(heap)>4*len(pair_counts):
-#                 heap = [Pair(pair, freq, (vocab[pair[0]], vocab[pair[1]])) for pair, freq in pair_counts.items()]
-#                 heapq.heapify(heap)
-#             pbar.update(1)
-#     return vocab, merges
 
 def train_bpe(
         input_path: str,

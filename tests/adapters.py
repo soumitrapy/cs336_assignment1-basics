@@ -42,7 +42,6 @@ def run_train_bpe(
         input_path=input_path,
         vocab_size=vocab_size,
         special_tokens=special_tokens,
-        num_workers = 1,
         **kwargs,
     )
     return vocab, merges
