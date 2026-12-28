@@ -95,7 +95,7 @@ def training(**kwargs):
 
     #-------------- Model Initialization --------------#
     model, optimizer, scheduler, iteration = load_model_optimizer_scheduler(config)
-    train_logger.info("Model initialized.")
+    train_logger.info(f"Model loaded from checkpoint. last iteration: {iteration}..." if iteration>-1 else "Model initialized...")
 
     #-------------- Training Loop --------------#
     train_logger.info("Starting training...")

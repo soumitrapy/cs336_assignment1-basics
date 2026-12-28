@@ -39,4 +39,4 @@ wandb:
 checkpoint:
   checkpoint_dir: "/cs336/a1/checkpoints/models/temp"
   upload_wandb: false
-  initial_checkpoint: ~ #"/cs336/a1/checkpoints/models/dec22/checkpoint_0.pt"
+  initial_checkpoint: "/cs336/a1/checkpoints/models/temp/checkpoint_999.pt"
