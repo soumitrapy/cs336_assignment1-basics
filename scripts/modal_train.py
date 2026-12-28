@@ -21,6 +21,7 @@ image = (
 @app.function(
     image=image,
     volumes = {"/cs336": volume},
+    secrets=[modal.Secret.from_name("wandb-secret")],
     gpu = "A10G",
     timeout=3600,
 )
