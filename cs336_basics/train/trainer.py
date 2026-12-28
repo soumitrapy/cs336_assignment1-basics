@@ -184,7 +184,7 @@ def training(**kwargs):
             "loss": val_loss.item(),
             "perplexity": torch.exp(val_loss).item(),
             }
-        train_logger.logger.info(f"Final Model: Validation Loss: {metrics['loss']:.4f}, Perplexity: {metrics['perplexity']:.4f}")            
+        train_logger.logger.info(f"Final Model, Full Validation: Loss: {metrics['loss']:.4f}, Perplexity: {metrics['perplexity']:.4f}")            
                 
     train_logger.finish()
     
