@@ -1,5 +1,6 @@
 # import numpy as np
 import os
+import time
 from fire import Fire
 import numpy as np
 from tqdm import tqdm
@@ -100,6 +101,7 @@ def training(**kwargs):
     #-------------- Training Loop --------------#
     train_logger.info("Starting training...")
     model.train()
+    start_time = time.time()
     total_tokens_seen = 0
     prev_val_loss, checkpoints = float('inf'), []
     first_iteration, last_iteration = iteration + 1, iteration + config.steps
@@ -169,6 +171,10 @@ def training(**kwargs):
                         os.remove(removed_checkpoint)
                 train_logger.log_checkpoint(checkpoint=checkpoint, step=i, aliases=aliases)
 
+    end_time = time.time()
+    elapsed_time = end_time - start_time
+    train_logger.logger.info(f"Training completed in {elapsed_time/3600:.2f} hours.")
+    
     if config.val_size is not None and config.full_validation_end:
         train_logger.logger.info("Running Full validation after training...")
         val_loss = validation(

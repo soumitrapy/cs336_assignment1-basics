@@ -1,13 +1,13 @@
 #------ Dataset configuration ------
-steps: 1000 #426666 # Total tokens: 327,680,000, 
-batch_size: 3
-val_interval: 100
-checkpoint_interval: 100
-val_size: 99  # None means full validation
+steps: 20000 # Total tokens: 327,680,000,  steps = total_tokens / (batch_size * context_len)
+batch_size: 64
+val_interval: 1000
+checkpoint_interval: 1000
+val_size: 1024  # None means full validation
 device: "cuda"
 seed: 42
 max_checkpoints: 5
-full_validation_end: false # full validation at the end
+full_validation_end: true # full validation at the end
 dataset:
   train_path: "/cs336/a1/data/TinyStoriesV2-GPT4-train_tokenized.bin"
   valid_path: "/cs336/a1/data/TinyStoriesV2-GPT4-valid_tokenized.bin"
@@ -30,13 +30,13 @@ lr_scheduler:
   T_w: 100
   T_c: 10000
 logging:
-  log_path: "/cs336/a1/logs/training_temp.log"
+  log_path: "/cs336/a1/logs/training_dec29.log"
   log_wandb: true
 wandb:
   entity: "soumitrapy-iit-madras"
   project: "cs336_assignment1_basics"
   run_name: "dec28_1"
 checkpoint:
-  checkpoint_dir: "/cs336/a1/checkpoints/models/temp"
+  checkpoint_dir: "/cs336/a1/checkpoints/models/dec29"
   upload_wandb: false
-  initial_checkpoint: "/cs336/a1/checkpoints/models/temp/checkpoint_999.pt"
+  initial_checkpoint: "/cs336/a1/checkpoints/models/dec29/checkpoint_3499.pt"
