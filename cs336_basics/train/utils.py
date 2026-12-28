@@ -164,16 +164,41 @@ def gradient_clipping(parameters: Iterable[Parameter],
     
     return total_norm
 
-def get_batch(x: NDArray,
-              batch_size: int,
-              seq_len: int,
-              indices: list[int] | None = None,
-              device: str = "cpu") -> tuple[Tensor, Tensor]:
+def get_batch(
+        x: NDArray,
+        batch_size: int,
+        seq_len: int,
+        device: str = "cpu",
+        indices: list[int] | None = None,
+        ) -> tuple[Tensor, Tensor]:
     if indices is None:
         indices = np.random.randint(0, len(x) - seq_len, size=batch_size)
     x_batch = np.stack([x[i:i+seq_len] for i in indices])
     y_batch = np.stack([x[i+1:i+1+seq_len] for i in indices])
     return torch.tensor(x_batch, dtype=torch.long, device=device), torch.tensor(y_batch, dtype=torch.long, device=device)
+
+def get_dataloader(
+        x: NDArray,
+        batch_size: int,
+        seq_len: int,
+        device: str = "cpu",
+        total_size: int | None = None,
+        shuffle: bool = True,
+) -> Iterable[tuple[Tensor, Tensor]]:
+    if total_size is None:
+        total_size = len(x) - seq_len + 1
+    else:
+        assert total_size<= len(x)-seq_len+1, f"dataset size {len(x)} is too small for the given sequence length {seq_len} and total_size {total_size}"
+
+    indices = np.arange(len(x) - seq_len + 1)
+    if shuffle:
+        np.random.shuffle(indices)
+    
+    for i in range(0, len(indices), batch_size):
+        batch_indices = indices[i:i+batch_size]
+        yield get_batch(x, batch_size, seq_len, indices=batch_indices, device=device)
+        if i+batch_size >= total_size:
+            break
 
 def save_checkpoint(model: Module,
                     optimizer: Optimizer,

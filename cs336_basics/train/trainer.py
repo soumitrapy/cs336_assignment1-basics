@@ -12,8 +12,19 @@ from torch.optim import Optimizer
 
 from cs336_basics.utils.config_utils import load_config, update_config
 from cs336_basics.config import TrainingConfig
-from cs336_basics.train.utils import load_data, load_model_optimizer_scheduler, get_batch, setup_seed, cross_entropy_loss, gradient_clipping
-from cs336_basics.train.utils import CosineAnnealingScheduler, TrainingLogger
+from cs336_basics.train.utils import (
+    load_data,
+    load_model_optimizer_scheduler,
+    get_batch,
+    get_dataloader,
+    setup_seed,
+    cross_entropy_loss,
+    gradient_clipping,
+    CosineAnnealingScheduler,
+    TrainingLogger
+) 
+
+#from cs336_basics.train.utils import CosineAnnealingScheduler, TrainingLogger
 
 def train_step(x: Tensor,
                y: Tensor,
@@ -31,23 +42,35 @@ def train_step(x: Tensor,
     scheduler.step()
     return loss, grad_norm
 
-def validation(valds: np.memmap,
-               model: Module,
-               config: dict,
-               indices: list[int]
-               ) -> Tensor:
+def validation(
+        valds: np.memmap,
+        model: Module,
+        batch_size: int,
+        seq_len: int,
+        val_size: int | None=None,
+        device: str = "cpu",
+        shuffle: bool = True,
+        ) -> Tensor:
     was_training = model.training
     model.eval()
-    total_loss = torch.tensor(0.0, device=config.device)
+    total_loss = torch.tensor(0.0, device=device)
+    dl = get_dataloader(
+        valds, 
+        batch_size=batch_size, 
+        seq_len=seq_len,
+        device=device,
+        total_size=val_size,
+        shuffle=shuffle,
+    )
     with torch.no_grad():
-        for idx in range(0, len(indices), config.batch_size):
-            batch_indices = indices[idx:idx+config.batch_size]
-            x, y = get_batch(valds, config.batch_size, config.model.context_len, indices=batch_indices, device=config.device)
+        cnt = 0
+        for x, y in dl:
             logits = model(x)
             loss = cross_entropy_loss(logits, y)
             total_loss += loss
+            cnt += 1
     model.train(was_training)
-    avg_loss = total_loss / (len(indices) // (config.batch_size + (1 if len(indices) % config.batch_size != 0 else 0)))
+    avg_loss = total_loss / cnt
     return avg_loss
 
 
@@ -68,8 +91,7 @@ def training(**kwargs):
     #-------------- Data Loading --------------#
     train_logger.info("Loading data...")
     trainds, valds = load_data(config.dataset)
-    val_indices = np.random.randint(len(valds) - config.model.context_len, size=config.val_size)
-    train_logger.info(f"Data loaded. Training dataset size: {len(trainds)}, Validation dataset size: {len(valds)}, Validation size: {len(val_indices)}")
+    train_logger.info(f"Data loaded. Training dataset size: {len(trainds)}, Validation dataset size: {len(valds)}, Actual Validatiion size: {config.val_size if config.val_size is not None else len(valds)}")
 
     #-------------- Model Initialization --------------#
     model, optimizer, scheduler, iteration = load_model_optimizer_scheduler(config)
@@ -83,7 +105,12 @@ def training(**kwargs):
     first_iteration, last_iteration = iteration + 1, iteration + config.steps
     pbar = tqdm(range(first_iteration, last_iteration + 1), desc="Training")
     for i in pbar:
-        x, y = get_batch(trainds, config.batch_size, config.model.context_len, device=config.device)
+        x, y = get_batch(
+            x = trainds, 
+            batch_size = config.batch_size, 
+            seq_len = config.model.context_len, 
+            device = config.device
+        )
         loss, grad_norm = train_step(x, y, model, optimizer, scheduler)
         total_tokens_seen += x.numel()
 
@@ -100,7 +127,15 @@ def training(**kwargs):
 
         if (i+1-first_iteration) % config.val_interval == 0 or i == last_iteration:
             train_logger.logger.info("Running validation...")
-            val_loss = validation(valds, model, config, val_indices)
+            val_loss = validation(
+                valds=valds,
+                model=model,
+                batch_size=config.batch_size,
+                seq_len=config.model.context_len,
+                val_size=config.val_size,
+                device=config.device,
+                shuffle=True,
+                )
             metrics = {
                 "loss": val_loss.item(),
                 "perplexity": torch.exp(val_loss).item(),
@@ -133,6 +168,23 @@ def training(**kwargs):
                         removed_checkpoint = checkpoints.pop(0)
                         os.remove(removed_checkpoint)
                 train_logger.log_checkpoint(checkpoint=checkpoint, step=i, aliases=aliases)
+
+    if config.val_size is not None:
+        train_logger.logger.info("Running Full validation after training...")
+        val_loss = validation(
+            valds=valds,
+            model=model,
+            batch_size=config.batch_size,
+            seq_len=config.model.context_len,
+            val_size=None,
+            device=config.device,
+            shuffle=True,
+            )
+        metrics = {
+            "loss": val_loss.item(),
+            "perplexity": torch.exp(val_loss).item(),
+            }
+        train_logger.logger.info(f"Final Model: Validation Loss: {metrics['loss']:.4f}, Perplexity: {metrics['perplexity']:.4f}")            
                 
     train_logger.finish()
     
