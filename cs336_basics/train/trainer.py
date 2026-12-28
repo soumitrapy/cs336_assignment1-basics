@@ -169,7 +169,7 @@ def training(**kwargs):
                         os.remove(removed_checkpoint)
                 train_logger.log_checkpoint(checkpoint=checkpoint, step=i, aliases=aliases)
 
-    if config.val_size is not None and config.full_validation:
+    if config.val_size is not None and config.full_validation_end:
         train_logger.logger.info("Running Full validation after training...")
         val_loss = validation(
             valds=valds,

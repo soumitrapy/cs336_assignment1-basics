@@ -7,7 +7,7 @@ val_size: 99  # None means full validation
 device: "cuda"
 seed: 42
 max_checkpoints: 5
-full_validation: false # full validation at the end
+full_validation_end: false # full validation at the end
 dataset:
   train_path: "/cs336/a1/data/TinyStoriesV2-GPT4-train_tokenized.bin"
   valid_path: "/cs336/a1/data/TinyStoriesV2-GPT4-valid_tokenized.bin"

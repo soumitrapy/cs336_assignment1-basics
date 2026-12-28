@@ -72,6 +72,7 @@ class TrainingConfig(BaseModel):
     device: str = "cpu"
     seed: int = 42
     max_checkpoints: int | None = 2
+    full_validation_end: bool = False  # Whether to perform full validation at the end of training
 
 class InferenceConfig(BaseModel):
     checkpoint_path: str = None
