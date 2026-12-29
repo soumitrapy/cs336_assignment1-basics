@@ -3,7 +3,7 @@ steps: 20000 # Total tokens: 327,680,000,  steps = total_tokens / (batch_size * 
 batch_size: 64
 val_interval: 1000
 checkpoint_interval: 1000
-val_size: 1024  # None means full validation
+val_size: 2048  # None means full validation
 device: "cuda"
 seed: 42
 max_checkpoints: 5
@@ -30,13 +30,13 @@ lr_scheduler:
   T_w: 100
   T_c: 10000
 logging:
-  log_path: "/cs336/a1/logs/training_dec29.log"
+  log_path: "/cs336/a1/logs/training_dec29_2.log"
   log_wandb: true
 wandb:
   entity: "soumitrapy-iit-madras"
   project: "cs336_assignment1_basics"
-  run_name: "dec28_1"
+  run_name: "dec29"
 checkpoint:
   checkpoint_dir: "/cs336/a1/checkpoints/models/dec29"
   upload_wandb: false
-  initial_checkpoint: "/cs336/a1/checkpoints/models/dec29/checkpoint_3499.pt"
+  initial_checkpoint: "/cs336/a1/checkpoints/models/dec29/checkpoint_23499.pt"

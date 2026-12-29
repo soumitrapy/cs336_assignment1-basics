@@ -22,7 +22,7 @@ image = (
     image=image,
     volumes = {"/cs336": volume},
     secrets=[modal.Secret.from_name("wandb-secret")],
-    gpu = "A10G",
+    gpu = "B200",
     timeout=3600,
 )
 def train_model(config_path: str):
