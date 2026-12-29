@@ -183,23 +183,18 @@ def get_dataloader(
         seq_len: int,
         device: str = "cpu",
         total_size: int | None = None,
-        shuffle: bool = True,
+        shuffle: bool = False,
 ) -> Iterable[tuple[Tensor, Tensor]]:
-    if total_size is None:
-        total_size = len(x) - seq_len + 1
-    else:
-        assert total_size<= len(x)-seq_len+1, f"dataset size {len(x)} is too small for the given sequence length {seq_len} and total_size {total_size}"
-
-    indices = np.arange(len(x) - seq_len + 1)
+    
+    indices = np.arange(0,len(x) - seq_len, seq_len)
     if shuffle:
         np.random.shuffle(indices)
     
     for i in range(0, len(indices), batch_size):
         batch_indices = indices[i:i+batch_size]
         yield get_batch(x, batch_size, seq_len, indices=batch_indices, device=device)
-        if i+batch_size >= total_size:
+        if total_size is not None and i + batch_size >= total_size:
             break
-
 def save_checkpoint(model: Module,
                     optimizer: Optimizer,
                     iteration: int,

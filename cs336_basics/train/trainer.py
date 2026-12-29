@@ -136,7 +136,7 @@ def training(**kwargs):
                 seq_len=config.model.context_len,
                 val_size=config.val_size,
                 device=config.device,
-                shuffle=True,
+                shuffle=False,
                 )
             metrics = {
                 "loss": val_loss.item(),
@@ -174,7 +174,7 @@ def training(**kwargs):
     end_time = time.time()
     elapsed_time = end_time - start_time
     train_logger.logger.info(f"Training completed in {elapsed_time/3600:.2f} hours.")
-    
+
     if config.val_size is not None and config.full_validation_end:
         train_logger.logger.info("Running Full validation after training...")
         val_loss = validation(
