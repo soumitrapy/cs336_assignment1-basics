@@ -27,88 +27,165 @@ To process whole owt train data, it would take 1.47 hours
 - d.as uint16 can represent total 2^16 unsigned numbers. and my vocab has only 32k id, so it is sufficient for my use case.
 
 # Problem (transformer_accounting): Transformer LM resource accounting (5 points)
-| Module | shapes | #parameters | #FLOPS | O(FLOPS) |
-|:------ |:------|:------|:------|:------|
-| Embedding | ... -> ... d_model | vocab_size.d_model | 0 |
-| Rope | ... seq_len d_k -> ... seq_len d_k | 0 | 3.d_k.seq_len |
-| Softmax | ... d -> ... d | 0 | 3.d |
-| Linear | ... in_features -> ... out_features | out_features.in_features | (2.in_features-1).out_features |
-| RMSNorm | ... d_model -> ... d_model | d_model | 3.d_model |
-| sigmoid | ... d -> ... d | 0 | 4d |
-| SiLU | ... d -> ... d | 0 | 5d |
-| SwiGLU | ... d_model -> ... d_model | 3.d_model.d_ff | 6.d_model.d_ff + 6.d_ff |
-|scaled_dot_prod_attention (d_k=d_v) | ... seq_len d_k, ... seq_len d_k,  ... seq_len d_k -> ... seq_len d_k | 0 | 4.seq_len<sup>2</sup>.d_k + 3.seq_len<sup>2</sup> | 4.seq_len<sup>2</sup>.d_k |
-| MultiheadedAttention (with rope) | ... seq_len d_model -> ... seq_len d_model | 4.d_model.(num_heads.d_k) | **8.seq_len.d_model.(num_heads.d_k)**[qkv_proj+out_proj] + **4.seq_len<sup>2</sup>.(num_heads.d_k)** + 3.seq_len<sup>2</sup>.num_heads [scaled_dot_product] + 6.seq_len.(num_heads.d_k)[rope] [if num_heads.d_k = d_model: 8.seq_len.d_model<sup>2</sup> + 4.seq_len<sup>2</sup>.d_model + 6.seq_len.d_model + 3.seq_len<sup>2</sup>.num_heads |  8.seq_len.d_model.(num_heads.d_k) + 4 seq_len<sup>2</sup>.(num_heads_d_k) [ 8.seq_len.d_model<sup>2</sup> + 4.d_model.seq_len<sup>2</sup>] |
-| TransformerBlock| ... seq_len d_model -> ... seq_len d_model | 4_d_model.(num_heads.d_k) + 3.d_model.d_ff + 2.d_model | [MultiheadAttention] + (**6.seq_len.d_model.d_ff** + 6.seq_len.d_ff)[FFN(SwiGLU)] + 2.seq_len.d_model | 8.seq_len.d_model.(num_heads.d_k) + 4 seq_len<sup>2</sup>.(num_heads_d_k) + 4.seq_len.d_ff [ 8.seq_len.d_model<sup>2</sup> + 4.d_model.seq_len<sup>2</sup>] + 4.seq_len.d_ff |
-|TransformerLM| ... seq_len -> ... seq_len vocab_size | 2.vocab_size.d_model+d_model+num_layers.(4.d_model.(num_heads.d_k) + 3.d_model.d_ff + 2.d_model) | num_layers.[TransformerBlock]+ 3.seq_len.d_model + 2.seq_len.d_model.vocab_size | num_layers.(8.seq_len.d_model.(num_heads.d_k) + 4 seq_len<sup>2</sup>.(num_heads_d_k) + 4.seq_len.d_ff) + 2.seq_len.vocab_size |
+- $B$ : batch_size
+- $L$ : seq_len
+- $V$ : vocab_size
+- $d$ : d_model
+- $n$ : num_layers
+- $d_q=d_k=d_v$ : q, k, v dimensions
+- $H$ : num_heads ($H.d_q=d$)
+- $d_{ff}$ : dimention of feed-forward layer
+- $n$ : num of MultiheadedAttention Layers
 
-- a. Number of Parameters = 2.vocab_size.d_model + d_model + num_layers.(4_d_model.(num_heads.d_k) + 3.d_model.d_ff + 2.d_model). Total parameters: 1640452800 ~ 1.6B, total parameters in GB (in fp32): 6.5618112 GB
-- b.
 
-| Matrix | FLOPS |
-|:------ |:------|
-| output_proj | 2.seq_len.d_model.vocab_size.(batch) |
-|MultiHeadSelfAttention | **8.seq_len.d_model.(num_heads.d_k)**[qkv_proj+out_proj] + **4.seq_len<sup>2</sup>.(num_heads.d_k)** + 3.seq_len<sup>2</sup>.num_heads [scaled_dot_product] + 6.seq_len.(num_heads.d_k)[rope] |
-|FFN (SwiGLu) | 6.d_model.d_ff.(batch) |
 
-- c. In most of the cases FFN is taking most of the flops (~60%) followed by multi head attention (~30%)
 
-- d. If I increase the context length, Boottleneck becomes the multihead attention (~73%)
+| Module | shapes | parameters | FLOPS | O(FLOPS) |
+|:------ |:------|:------|:------|:------:|
+| TransformerLM | $B, L => B, L, V$ | $2Vd+d+n(4d^2+3dd_{ff}+2d)$ | $BL(4d+2Vd)+$ n(TransformerBlock) | $BLd^2+BdL^2+BLdd_{ff}+BLVd$ |
+| TransformerBlock | $B,L,d => B,L,d$ | $4d^2+3dd_{ff}+2d$ | $4BLd^2+6BHLd+4BdL^2+3BHL^2+6BLdd_{ff} + 6BLd_{ff}+ 10BLd $| $BLd^2+BdL^2+BLdd_{ff}$ |
+| Embedding | $B, L => B, L, d$ | $Vd$ | 0 | 0 |
+| RMSNorm | $B,L,d => B,L,d$ | $d$ | $BL(4d+2)$ | $BLd$ |
+| Linear | $B,L,d => B,L,V$ | $Vd$ | $2BLVd$ | $BLVd$ |
+| MultiHeadedAttention | $B,L,d => B,L,d$ | $4Hd_qd = 4d^2$ | $2BLd3Hd_q+6BHLd_q+4BL^2d+3BHL^2+2BLd^2=8BLd^2+6BHLd+4BdL^2+3BHL^2$ | $BLd^2+BdL^2$ |
+| scaled_dot_product | $B,H,L,d_q => B,H,L,d_q$ | $0$ | $4BHL^2d_k+3BHL^2=4BL^2d+3BL^2H$ | $BL^2d$ |
+| Softmax | $B,H,L,L => B,H,L,L$  | 0 | $3BHL^2$ | $BHL^2$ |
+| ROPE | $B, H, L, d_q => B, H, L, d_q$ | 0 | $3BHLd_q=3BLd$ | $BLd$ |
+| SwiGLU | $B,L,d => B,L,d$ | $3dd_{ff}$ | $6BLdd_{ff} + 6BLd_{ff}$ | $BLdd_{ff}$ |
+| SiLU | $B,L,d_{ff} => B,L,d_{ff}$ | $0$ | $3BLd_{ff}$ | $BLd_{ff}$ |
+| sigmoid | $B,L,d_{ff} => B,L,d_{ff}$ | $0$ | $4BLd_{ff}$ | $BLd_{ff}$ |
+
+- a. Number of Parameters = $2Vd+d+n(4d^2+3dd_{ff}+2d)$. Total number of parameters: 1640452800~1.6B, Memory required (float32): 6.56 GB
+
+- b. Total Matrix Multiplication Flops = $2BLdV+6BLdd_{ff}+8BLd^2+4BdL^2$
+
+|Layer| Matrix Multiplication | FLOPS |
+|------:|------: |:------|
+| TransformerLM | output_proj | $2BLdV$ |
+| TransformerBlock | FFN(SwiGLU) | $6BLdd_{ff}$ |
+| MultiheadedSelfAttention | qkv_proj | $6BLd^2$ |
+| | output_proj | $2BLd^2$ |
+| | scaled_dot_product | $4BdL^2$ |
+
+
+- c. 
+
+    Total Matrix Multiplication FLOPs: 1786650296320~1786.65B,        
+    TransformerLM.output_proj: 7.37%,        
+    TransformerBlock.ffn: 54.76%,        
+    MultiHeadedAttention: 37.86%,        
+    MultiHeadedAttention.qkv_proj: 20.28%,        
+    MultiHeadedAttention.output_proj: 6.76%,        
+    MultiHeadedAttention.scaled_dot_product: 10.82%     
+
+
+- d.
+
+    gpt-2-small
+    Total Matrix Multiplication FLOPs: 291648307200~291.65B,         
+    TransformerLM.output_proj: 27.10%,         
+    TransformerBlock.ffn: 39.76%,         
+    MultiHeadedAttention: 33.13%,         
+    MultiHeadedAttention.qkv_proj: 14.91%,         
+    MultiHeadedAttention.output_proj: 4.97%,         
+    MultiHeadedAttention.scaled_dot_product: 13.25%
+
+    gpt-2-medium
+    Total Matrix Multiplication FLOPs: 830172299264~830.17B,         
+    TransformerLM.output_proj: 12.70%,         
+    TransformerBlock.ffn: 50.05%,         
+    MultiHeadedAttention: 37.25%,         
+    MultiHeadedAttention.qkv_proj: 18.62%,         
+    MultiHeadedAttention.output_proj: 6.21%,         
+    MultiHeadedAttention.scaled_dot_product: 12.42%
+
+    gpt-2-large
+    Total Matrix Multiplication FLOPs: 1786650296320~1786.65B,         
+    TransformerLM.output_proj: 7.37%,         
+    TransformerBlock.ffn: 54.76%,         
+    MultiHeadedAttention: 37.86%,         
+    MultiHeadedAttention.qkv_proj: 20.28%,         
+    MultiHeadedAttention.output_proj: 6.76%,         
+    MultiHeadedAttention.scaled_dot_product: 10.82% 
+
+    As the model size increases ffn layer is taking more flops.
+
+- e.
+
+    ==========GPT-2-XL===========
+
+    With Context Length: 1024
+    Total Matrix Multiplication FLOPs: 3405774848000~3405.77B,               
+    TransformerLM.output_proj: 1.58%,               
+    TransformerBlock.ffn: 59.41%,               
+    MultiHeadedAttention: 39.01%,               
+    MultiHeadedAttention.qkv_proj: 22.17%,               
+    MultiHeadedAttention.output_proj: 7.39%,               
+    MultiHeadedAttention.scaled_dot_product: 9.46%
+
+    With Context Length: 16384
+    Total Matrix Multiplication FLOPs: 131801808896000~131801.81B,               
+    TransformerLM.output_proj: 0.65%,               
+    TransformerBlock.ffn: 24.56%,               
+    MultiHeadedAttention: 74.79%,               
+    MultiHeadedAttention.qkv_proj: 9.16%,               
+    MultiHeadedAttention.output_proj: 3.05%,               
+    MultiHeadedAttention.scaled_dot_product: 62.57%
+
+    As we increase the context length the scaled_dot_product is taking most of the flops.
 
 # Problem (learning_rate_tuning): Tuning the learning rate (1 point)
-It will depend.
+For 1e2, the loss is minimized faster compared to 1e1, but for 1e3 it diverges.
 
 # Problem (adamw_accounting): Resource accounting for training with AdamW (2 points)
 Memory usage of Activation means the memory occupied by the intermediate values produced during the forward pass that need to be kept for the backward pass.
 
-```
-batch_size: B
-context_length: T
-vocab_size: V
-d_model: d
-d_ff: (8/3)d
-num_heads: h
-num_layers: L
+- $B$ : batch_size
+- $L$ : seq_len
+- $V$ : vocab_size
+- $d$ : d_model
+- $n$ : num_layers
+- $d_q=d_k=d_v$ : q, k, v dimensions
+- $H$ : num_heads ($H.d_q=d$)
+- $d_{ff}=(8/3)d$ : dimention of feed-forward layer
+- $n$ : num of MultiheadedAttention Layers
 
-TransformerLM: L(8BTd + 4BTd_ff + 2BhT^2) + BTd + 2BTV = L((18.67)BTd + 2BhT^2)+ BTd + 2BTV
-    TransformerBlock: 8BTd + 4BTd_ff + 2BhT^2 = (18.67)BTd + 2BhT^2
-        RMSNorm(s): 2BTd
-        MultiHeadAttention: 5BTd + 2BhT^2
-            𝑄𝐾𝑉 projections: 3BTd
-            𝑄𝐾⊤ matrix multiply: BhT^2
-            softmax: BhT^2
-            weighted sum of values: BTd
-            output projection: BTd
+Memory Usage of Activations:
 
-        FFN(SwiGLU): 4BTd_ff + BTd = (11.67)BTd
-            𝑊1: BT.d_ff
-            𝑊2: BT.d_ff
-            SiLU on the gate branch: BT.d_ff
-            element-wise product: BT.d_ff
-            𝑊3: BTd
+- TransformerLM: $BLd+2BLV+nZ$
+    - TransformerBlock: $8BLd+4BLd_{ff}+2BHL^2=(18+2/3)BLd+2BHL^2=Z$
+        - MultiHeadedSelfAttention: $5BLd+2BHL^2$
+            - qkv projection: $3BLd$
+            - $QK^T$: $BHL^2$
+            - softmax: $BHL^2$
+            - weighted sum: $BLd$
+            - output_proj: $BLd$
+        - FFN: $4BLd_{ff}+BLd$
+        - RMSNorm(s): $2BLd$
+    - FinalRMSNorm: $BLd$
+    - OutputProj: $BLV$
+    - CrossEntropy of logits: $BL$
 
-    Final RMSNorm: BTd
-    Output Embedding: BTV
-    CrossEntropy on logits: BTV
-```
 - a.
 
-
-|Component|#Float32|
+|Component| No. Variables|
 |:-----|:-----|
-| Parameters | 2Vd + d + L(4d^2+3d.d_ff + 2d) |
-| Gradients | #Parameters |
-| Optimizer State | 2#Parameters |
-| Activations | BTd + 2BTV + L(8BTd + 4BTd_ff + 2BhT^2) |
+| Parameters | $2Vd+d+n(4d^2+3dd_{ff}+2d)=2Vd+d+n(12d^2+2d)=P$ |
+| Gradients | $P$ |
+| Optimizer State | $2P$ |
+| Activations | $BLd+2BLV+n(18.67BLd+2BHL^2)$ |
+| Total | $8Vd+4d+n(12d^2+2d)+BLd+2BLV+n(18.67BLd+2BHL^2)$ |
 
-- b. GPT2-XL Config: vocab_size:  50,257
-context_length:  1,024
-num_layers:  48
-d_model:  1,600
-num_heads:  25
-d_ff:  4,288 (the nearest multiple of 64 to 8/3 × 1600)
+- b. 
+    For GPT-2-XL, Total Memory required: 24.43 + (16.08)batch_size GB.
+    
+    In 80GB Memory, maximum batch size: 3.46
 
-- c. #FLOPs= 12 #Parameters
+- c. Flops = $19P$
 
-- d.
+- d. 
+    From previous question number of Matrix Multiplication Flops = $2BLdV+6BLdd_{ff}+8BLd^2+4BdL^2$
+    Assuming this as the total number of FLOPs of forward pass, Total FLOPS in forward + backward + optimizer update = $3(2BLdV+6BLdd_{ff}+8BLd^2+4BdL^2)+19(2Vd+d+n(4d^2+3dd_{ff})$
+    
+    So For GPT-2-XL, Total Training Time: 170.37 hours, with H100 peak: 495.00 TFLOPS/s (with 50% MFU), batch_size: 1024,  steps: 400000.0
 
